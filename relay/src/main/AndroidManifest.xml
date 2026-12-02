@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Needed for the periodic sync job, which waits for a network connection. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Declared by Curbox with signature protection. Granted only when both apps share a key. -->
     <uses-permission android:name="neth.iecal.curbox.permission.TOPIC_EXCHANGE" />
@@ -15,7 +17,7 @@
         android:label="Curbox Relay"
         android:icon="@android:drawable/stat_notify_sync"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/RelayTheme">
 
         <activity
             android:name=".MainActivity"
