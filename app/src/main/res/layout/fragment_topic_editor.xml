@@ -81,6 +81,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:completionThreshold="0"
+                    android:paddingStart="16dp"
+                    android:paddingTop="24dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="10dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
                     android:inputType="textCapSentences" />
             </com.google.android.material.textfield.TextInputLayout>
 
