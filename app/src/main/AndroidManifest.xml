@@ -177,6 +177,11 @@
             android:exported="false"
             android:process=":app_blocker_service" />
 
+        <!-- Runs in the main process, which owns the topic library. -->
+        <receiver
+            android:name=".topics.SuggestionActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

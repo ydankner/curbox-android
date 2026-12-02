@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -16,9 +17,9 @@ import neth.iecal.curbox.R
 import neth.iecal.curbox.databinding.FragmentTopicSuggestionsBinding
 import neth.iecal.curbox.databinding.ItemTopicSuggestionBinding
 import neth.iecal.curbox.topics.TopicLibrary
-import neth.iecal.curbox.topics.TopicRules
 import neth.iecal.curbox.topics.TopicStore
 import neth.iecal.curbox.topics.TopicSuggestion
+import neth.iecal.curbox.topics.TopicSuggestions
 
 /** Lists what the daily review proposes. Nothing changes until the user approves an item. */
 class TopicSuggestionsFragment : Fragment() {
@@ -59,45 +60,14 @@ class TopicSuggestionsFragment : Fragment() {
     private fun decide(suggestion: TopicSuggestion, approve: Boolean) {
         val context = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                store.update { current ->
-                    val pending = current.pendingSuggestions.filterNot { it.id == suggestion.id }
-                    if (approve) {
-                        current.copy(
-                            topics = TopicRules.apply(current.topics, suggestion, System.currentTimeMillis()),
-                            pendingSuggestions = pending,
-                            approvedSuggestionIds = current.approvedSuggestionIds + suggestion.id
-                        )
-                    } else {
-                        current.copy(
-                            pendingSuggestions = pending,
-                            rejectedSuggestions = current.rejectedSuggestions + suggestion
-                        )
-                    }
-                }
+            val result = withContext(Dispatchers.IO) { TopicSuggestions.decide(store, suggestion, approve) }
+            if (result != TopicStore.Result.WAITS_FOR_DELAY) {
+                NotificationManagerCompat.from(context).cancel(TopicSuggestions.notificationId(suggestion.id))
             }
             if (_binding == null) return@launch
             context.showTopicResult(result)
             load()
         }
-    }
-
-    private fun title(suggestion: TopicSuggestion): String {
-        val topicName = library.topics.find { it.id == suggestion.topicId }?.name
-            ?: getString(R.string.topic_suggestion_unknown_topic)
-        return when (suggestion.kind) {
-            TopicSuggestion.KIND_NEW_TOPIC -> getString(R.string.topic_suggestion_new_topic, suggestion.topic?.name.orEmpty())
-            TopicSuggestion.KIND_ADD_TERMS -> getString(R.string.topic_suggestion_add_terms, topicName)
-            TopicSuggestion.KIND_ADD_DOMAINS -> getString(R.string.topic_suggestion_add_domains, topicName)
-            TopicSuggestion.KIND_REMOVE_TERMS -> getString(R.string.topic_suggestion_remove_terms, topicName)
-            else -> suggestion.kind
-        }
-    }
-
-    private fun items(suggestion: TopicSuggestion): String = when (suggestion.kind) {
-        TopicSuggestion.KIND_NEW_TOPIC -> suggestion.topic?.let { (it.terms + it.domains).joinToString(", ") }.orEmpty()
-        TopicSuggestion.KIND_ADD_DOMAINS -> suggestion.domains.joinToString(", ")
-        else -> suggestion.terms.joinToString(", ")
     }
 
     override fun onDestroyView() {
@@ -116,8 +86,8 @@ class TopicSuggestionsFragment : Fragment() {
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val suggestion = library.pendingSuggestions[position]
-            holder.binding.tvSuggestionTitle.text = title(suggestion)
-            holder.binding.tvSuggestionItems.text = items(suggestion)
+            holder.binding.tvSuggestionTitle.text = TopicSuggestions.title(requireContext(), library.topics, suggestion)
+            holder.binding.tvSuggestionItems.text = TopicSuggestions.items(suggestion)
             holder.binding.tvSuggestionReason.text = suggestion.reason
             holder.binding.tvSuggestionReason.isVisible = suggestion.reason.isNotBlank()
             holder.binding.tvSuggestionEvidence.text = getString(R.string.topic_suggestion_evidence, suggestion.evidence)

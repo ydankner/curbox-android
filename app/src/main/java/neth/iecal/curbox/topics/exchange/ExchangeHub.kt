@@ -11,9 +11,12 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import neth.iecal.curbox.R
 import neth.iecal.curbox.topics.SearchHistory
+import neth.iecal.curbox.topics.SuggestionActionReceiver
+import neth.iecal.curbox.topics.Topic
 import neth.iecal.curbox.topics.TopicLibrary
 import neth.iecal.curbox.topics.TopicStore
 import neth.iecal.curbox.topics.TopicSuggestion
+import neth.iecal.curbox.topics.TopicSuggestions
 import neth.iecal.curbox.ui.activity.FragmentActivity
 import neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicSuggestionsFragment
 import neth.iecal.curbox.utils.DataStoreManager
@@ -119,21 +122,22 @@ class ExchangeHub(context: Context) {
             envelope, ExchangeCrypto.KID_PHONE, keys.phonePrivateKey, PURPOSE_SUGGESTIONS
         )
         val payload = gson.fromJson(plain.decodeToString(), SuggestionsPayload::class.java) ?: return 0
-        var added = 0
+        var fresh = emptyList<TopicSuggestion>()
+        var topics = emptyList<Topic>()
         store.update(isDelayEnabled = false) { library ->
             if (payload.issuedAtMs <= library.lastSuggestionsIssuedAtMs) return@update library
             val known = library.approvedSuggestionIds.toSet() +
                 library.rejectedSuggestions.map { it.id } +
                 library.pendingSuggestions.map { it.id }
-            val fresh = payload.suggestions.map(::sanitize).filter { it.id.isNotBlank() && it.id !in known }
-            added = fresh.size
+            fresh = payload.suggestions.map(::sanitize).filter { it.id.isNotBlank() && it.id !in known }
+            topics = library.topics
             library.copy(
                 pendingSuggestions = library.pendingSuggestions + fresh,
                 lastSuggestionsIssuedAtMs = payload.issuedAtMs
             )
         }
-        if (added > 0) notifySuggestions(added)
-        return added
+        if (fresh.isNotEmpty()) notifySuggestions(fresh, topics)
+        return fresh.size
     }
 
     fun receiveRestore(envelopeJson: String) {
@@ -195,7 +199,8 @@ class ExchangeHub(context: Context) {
         }
     )
 
-    private fun notifySuggestions(count: Int) {
+    /** One notification per new suggestion, with Approve and Reject buttons that work without opening Curbox. */
+    private fun notifySuggestions(fresh: List<TopicSuggestion>, topics: List<Topic>) {
         try {
             val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(
@@ -213,20 +218,36 @@ class ExchangeHub(context: Context) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-                .setSmallIcon(R.drawable.icon)
-                .setContentTitle(
-                    appContext.resources.getQuantityString(R.plurals.topic_suggestions_ready, count, count)
-                )
-                .setContentText(appContext.getString(R.string.topic_suggestions_ready_text))
-                .setContentIntent(open)
-                .setAutoCancel(true)
-                .build()
-            manager.notify(NOTIFICATION_ID, notification)
+            for (suggestion in fresh) {
+                val id = TopicSuggestions.notificationId(suggestion.id)
+                val items = TopicSuggestions.items(suggestion)
+                val details = listOf(items, suggestion.reason).filter { it.isNotBlank() }.joinToString("\n")
+                val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.icon)
+                    .setContentTitle(TopicSuggestions.title(appContext, topics, suggestion))
+                    .setContentText(items)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(details))
+                    .setContentIntent(open)
+                    .setGroup(CHANNEL_ID)
+                    .addAction(0, appContext.getString(R.string.topic_suggestion_approve), decisionIntent(suggestion.id, id, true))
+                    .addAction(0, appContext.getString(R.string.topic_suggestion_reject), decisionIntent(suggestion.id, id, false))
+                    .build()
+                manager.notify(id, notification)
+            }
         } catch (e: Exception) {
             Log.w("ExchangeHub", "Could not show the suggestions notification", e)
         }
     }
+
+    private fun decisionIntent(suggestionId: String, notificationId: Int, approve: Boolean): PendingIntent =
+        PendingIntent.getBroadcast(
+            appContext,
+            notificationId * 2 + if (approve) 1 else 0,
+            Intent(appContext, SuggestionActionReceiver::class.java)
+                .putExtra(SuggestionActionReceiver.EXTRA_SUGGESTION_ID, suggestionId)
+                .putExtra(SuggestionActionReceiver.EXTRA_APPROVE, approve),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
     private fun sentKey(path: String) = "sent_$path"
     private fun hashKey(path: String) = "hash_$path"
@@ -243,6 +264,5 @@ class ExchangeHub(context: Context) {
         const val PURPOSE_SETTINGS = "backup:settings"
         const val PURPOSE_SUGGESTIONS = "suggestions"
         private const val CHANNEL_ID = "topic_suggestions"
-        private const val NOTIFICATION_ID = 7302
     }
 }

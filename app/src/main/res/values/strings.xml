@@ -1866,11 +1866,6 @@
     <string name="topic_wrong_block_saved">Thanks. The next review will look at it.</string>
     <string name="topic_channel_name">Blocked topics</string>
     <string name="topic_suggestions_channel_name">Rule suggestions</string>
-    <plurals name="topic_suggestions_ready">
-        <item quantity="one">%d new rule suggestion</item>
-        <item quantity="other">%d new rule suggestions</item>
-    </plurals>
-    <string name="topic_suggestions_ready_text">Tap to approve or reject them.</string>
     <string name="topic_suggestions_title">Suggestions</string>
     <string name="topic_suggestions_desc">The daily review found these in your searches. Nothing changes until you approve it.</string>
     <string name="topic_suggestions_empty">No suggestions right now.</string>
@@ -1881,6 +1876,8 @@
     <string name="topic_suggestion_unknown_topic">a deleted topic</string>
     <string name="topic_suggestion_approve">Approve</string>
     <string name="topic_suggestion_reject">Reject</string>
+    <string name="topic_suggestion_approved">Approved. Curbox now blocks these too.</string>
+    <string name="topic_suggestion_rejected">Rejected. The review will not suggest it again.</string>
     <string name="topic_suggestion_evidence">Seen: %1$s</string>
     <string name="topic_backup_title">Backup</string>
     <string name="topic_backup_message">The relay app saves an encrypted copy of your rules in your private repository. To restore it on a new phone you need this code. Keep it in your password manager.
