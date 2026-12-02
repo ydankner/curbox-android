@@ -13,17 +13,20 @@ arrives encrypted in this repository. Work only inside this repository and `/tmp
 
 ## Steps
 
-1. `pip install --quiet cryptography` if `python -c "import cryptography"` fails.
-2. `python routine/curbox_crypto.py open /tmp/curbox`
+1. Make a private Python environment (the system `cryptography` package is broken on the cloud
+   machine): `python -m venv /tmp/cbvenv && /tmp/cbvenv/bin/pip install --quiet cryptography`.
+   Use `/tmp/cbvenv/bin/python` for every command below.
+2. `/tmp/cbvenv/bin/python routine/curbox_crypto.py open /tmp/curbox`
 3. Read `routine/goals.md`, every file in `/tmp/curbox/digests/`, and `/tmp/curbox/library.json`
    (`library.topics`, `library.pendingSuggestions`, `library.approvedSuggestionIds`,
    `library.rejectedSuggestions`).
 4. Decide on suggestions (see below) and write them as a JSON list to `/tmp/curbox/suggestions.json`.
    Write `[]` when there is nothing worth proposing.
-5. `python routine/curbox_crypto.py seal /tmp/curbox`. This also deletes the processed digests
+5. `/tmp/cbvenv/bin/python routine/curbox_crypto.py seal /tmp/curbox`. This also deletes the processed digests
    from `inbox/`.
-6. `git add -A inbox outbox && git commit -m "review: <count> suggestions" && git push origin HEAD:main`
-7. `rm -rf /tmp/curbox`
+6. `git add -A outbox; git add -A inbox 2>/dev/null; git commit -m "review: <count> suggestions" && git push origin HEAD:main`
+   (`inbox/` may not exist yet.)
+7. `rm -rf /tmp/curbox /tmp/cbvenv`
 
 If there are no digests and `outbox/suggestions.json` already exists, stop after step 2 without
 committing.
