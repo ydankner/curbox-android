@@ -13,3 +13,9 @@ val TOPIC_TYPING_PACKAGES: Set<String> = URL_BAR_ID_LIST.keys + setOf(
  * them shows up, nothing from that page is recorded.
  */
 val PRIVATE_MODE_MARKERS = listOf("incognito", "private")
+
+/** Search apps that show the current query in a box above their results, by package. */
+val SEARCH_RESULT_BOX_IDS: Map<String, String> = mapOf(
+    "com.google.android.googlequicksearchbox" to
+        "com.google.android.googlequicksearchbox:id/googleapp_srp_search_box_text",
+)

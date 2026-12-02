@@ -15,6 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.app.NotificationCompat
 import neth.iecal.curbox.R
 import neth.iecal.curbox.hardcoded.PRIVATE_MODE_MARKERS
+import neth.iecal.curbox.hardcoded.SEARCH_RESULT_BOX_IDS
 import neth.iecal.curbox.hardcoded.TOPIC_TYPING_PACKAGES
 import neth.iecal.curbox.services.AppBlockerService
 import neth.iecal.curbox.topics.SearchHistory
@@ -49,6 +50,9 @@ class TopicBlocker {
     private var lastFreshnessCheckMs = 0L
     private var blockedUntilMs = 0L
     private var pendingLastWordCheck: Runnable? = null
+    private var pendingPackage: String? = null
+    @Volatile private var resultBoxCheckQueued = false
+    private var lastResultQuery: String? = null
 
     fun setup(service: AppBlockerService) {
         this.service = service
@@ -62,15 +66,33 @@ class TopicBlocker {
 
     /** Cheap: reads the text the event carries and hands it to the topic thread. */
     fun onEvent(event: AccessibilityEvent) {
-        if (event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return
         val packageName = event.packageName?.toString() ?: return
         if (packageName !in TOPIC_TYPING_PACKAGES || event.isPassword) return
-        // Some apps leave the event text empty; the source node holds it without walking a tree.
-        val text = event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
-            ?: event.source?.text?.toString()
-            ?: return
-        if (text.isBlank()) return
-        handler.post { onTyped(packageName, text) }
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
+                // Some apps leave the event text empty; the source node holds it without walking a tree.
+                val text = event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
+                    ?: event.source?.text?.toString().orEmpty()
+                // A box that empties itself was just sent, like a Claude message.
+                if (text.isBlank()) handler.post { checkPendingNow(packageName) }
+                else handler.post { onTyped(packageName, text) }
+            }
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
+                // A tap on a past search, a suggestion, a link, or a search or send button.
+                val tapped = event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
+                    ?: event.contentDescription?.toString().orEmpty()
+                handler.post {
+                    checkPendingNow(packageName)
+                    if (tapped.isNotBlank()) checkSubmitted(tapped)
+                }
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> queueResultBoxCheck(packageName)
+            // The screen changed, so whatever was typed has been submitted.
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                handler.post { checkPendingNow(packageName) }
+                queueResultBoxCheck(packageName)
+            }
+        }
     }
 
     /** Runs on the website observation worker, so reading the window here is allowed. */
@@ -87,6 +109,8 @@ class TopicBlocker {
             query?.let { history.recordSearch(it) }
         }
         handler.post {
+            // A page loaded after typing, so the typed text was submitted.
+            checkPendingNow(observation.packageName)
             reloadIfChanged()
             val topic = matcher.matchDomain(observation.domain)
                 ?: query?.let { matcher.matchText(it) }
@@ -103,26 +127,81 @@ class TopicBlocker {
         if (SystemClock.uptimeMillis() < blockedUntilMs) return
         reloadIfChanged()
         if (matcher.isEmpty) return
-        pendingLastWordCheck?.let { handler.removeCallbacks(it) }
+        cancelPending()
 
         matcher.matchText(text, includeLastWord = false)?.let {
             block(it, text, clearTypedText = true)
             return
         }
-        // The last word counts once the user pauses, so "stock" on the way to "stockholm" passes.
+        // The last word counts once the user pauses or submits, so "stock" on the way to
+        // "stockholm" passes.
         val check = Runnable {
+            pendingLastWordCheck = null
+            pendingPackage = null
             matcher.matchText(text, includeLastWord = true)?.let { block(it, text, clearTypedText = true) }
         }
         pendingLastWordCheck = check
+        pendingPackage = packageName
         handler.postDelayed(check, LAST_WORD_PAUSE_MS)
-        Log.d(TAG, "Checked typing in $packageName")
+    }
+
+    /**
+     * Apps like the Google app show results with the query in a box at the top, whether it was
+     * typed, picked from past searches, or tapped as a suggestion. That box is read like a
+     * browser address bar. Checks are spaced out, because content changes arrive in bursts.
+     */
+    private fun queueResultBoxCheck(packageName: String) {
+        val viewId = SEARCH_RESULT_BOX_IDS[packageName] ?: return
+        if (resultBoxCheckQueued) return
+        resultBoxCheckQueued = true
+        handler.postDelayed({
+            resultBoxCheckQueued = false
+            checkResultBox(viewId)
+        }, RESULT_BOX_CHECK_MS)
+    }
+
+    private fun checkResultBox(viewId: String) {
+        val root = service.rootInActiveWindow ?: return
+        val query = root.findAccessibilityNodeInfosByViewId(viewId)
+            ?.firstNotNullOfOrNull { it.text?.toString()?.takeIf { text -> text.isNotBlank() } }
+        if (query == null) {
+            lastResultQuery = null
+            return
+        }
+        if (query == lastResultQuery) return
+        lastResultQuery = query
+        history.recordSearch(query)
+        checkSubmitted(query)
+    }
+
+    /** Runs the waiting last word check at once, because the user pressed search or send. */
+    private fun checkPendingNow(packageName: String) {
+        val check = pendingLastWordCheck ?: return
+        if (pendingPackage != packageName) return
+        handler.removeCallbacks(check)
+        check.run()
+    }
+
+    /** Text the user chose as a whole, like a tapped past search. Every word counts. */
+    private fun checkSubmitted(text: String) {
+        if (SystemClock.uptimeMillis() < blockedUntilMs) return
+        reloadIfChanged()
+        matcher.matchText(text, includeLastWord = true)?.let { block(it, text, clearTypedText = false) }
+    }
+
+    private fun cancelPending() {
+        pendingLastWordCheck?.let { handler.removeCallbacks(it) }
+        pendingLastWordCheck = null
+        pendingPackage = null
     }
 
     private fun block(topic: Topic, text: String, clearTypedText: Boolean) {
         val now = SystemClock.uptimeMillis()
         if (now < blockedUntilMs) return
         blockedUntilMs = now + BLOCK_PAUSE_MS
-        pendingLastWordCheck?.let { handler.removeCallbacks(it) }
+        cancelPending()
+        // Reopening the same results page must block again.
+        lastResultQuery = null
         history.recordBlock(topic.id)
 
         if (clearTypedText) clearFocusedText()
@@ -243,5 +322,6 @@ class TopicBlocker {
         private const val OPEN_ALTERNATIVE_DELAY_MS = 700L
         private const val FRESHNESS_CHECK_MS = 1000L
         private const val PRIVATE_SCAN_LIMIT = 300
+        private const val RESULT_BOX_CHECK_MS = 300L
     }
 }
