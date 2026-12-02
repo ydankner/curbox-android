@@ -50,6 +50,10 @@ class MainActivity : Activity() {
             text = "Sync now"
             setOnClickListener { inBackground("Syncing…") { RelaySync(this@MainActivity).run() } }
         }
+        val sendToday = Button(this).apply {
+            text = "Send today so far"
+            setOnClickListener { inBackground("Sending…") { RelaySync(this@MainActivity).run(includeToday = true) } }
+        }
         val restore = Button(this).apply {
             text = "Fetch backup for restore"
             setOnClickListener { inBackground("Fetching…") { RelaySync(this@MainActivity).fetchBackupForRestore() } }
@@ -64,7 +68,7 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad * 2, pad, pad)
-            listOf(explanation, repository, token, save, syncNow, restore, status).forEach {
+            listOf(explanation, repository, token, save, syncNow, sendToday, restore, status).forEach {
                 addView(it, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
         }

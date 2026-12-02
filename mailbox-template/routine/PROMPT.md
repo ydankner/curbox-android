@@ -28,6 +28,9 @@ arrives encrypted in this repository. Work only inside this repository and `/tmp
    (`inbox/` may not exist yet.)
 7. `rm -rf /tmp/curbox /tmp/cbvenv`
 
+A digest named `YYYY-MM-DD-partial` holds part of a day that the person sent early by hand. The
+full day can arrive later with the same searches again, so a repeat is not new evidence.
+
 If there are no digests and `outbox/suggestions.json` already exists, stop after step 2 without
 committing.
 

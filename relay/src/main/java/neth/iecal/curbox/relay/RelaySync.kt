@@ -15,11 +15,12 @@ class RelaySync(private val context: Context) {
 
     private val config = RelayConfig(context)
 
-    fun run(): String {
+    /** [includeToday] also sends today's searches so far, when the user asks for it. */
+    fun run(includeToday: Boolean = false): String {
         val status = try {
             check(config.isComplete) { "Set the repository and token first." }
             val github = GitHubContents(config.repository, config.token)
-            val uploaded = upload(github)
+            val uploaded = upload(github, includeToday)
             val suggestions = download(github)
             "Uploaded $uploaded, new suggestions $suggestions"
         } catch (e: Exception) {
@@ -45,8 +46,8 @@ class RelaySync(private val context: Context) {
         "Failed: ${e.message ?: e.javaClass.simpleName}"
     }
 
-    private fun upload(github: GitHubContents): Int {
-        val outbox = call(METHOD_OUTBOX, null)
+    private fun upload(github: GitHubContents, includeToday: Boolean): Int {
+        val outbox = call(METHOD_OUTBOX, Bundle().apply { putBoolean(KEY_INCLUDE_TODAY, includeToday) })
         if (!outbox.getBoolean(KEY_OK, true)) throw IllegalStateException("Curbox: ${outbox.getString(KEY_ERROR)}")
         val paths = outbox.getStringArrayList(KEY_PATHS).orEmpty()
         val contents = outbox.getStringArrayList(KEY_CONTENTS).orEmpty()
@@ -83,6 +84,7 @@ class RelaySync(private val context: Context) {
         private const val KEY_OK = "ok"
         private const val KEY_ERROR = "error"
         private const val KEY_PATHS = "paths"
+        private const val KEY_INCLUDE_TODAY = "includeToday"
         private const val KEY_CONTENTS = "contents"
         private const val KEY_TOKENS = "tokens"
         private const val KEY_CONTENT = "content"

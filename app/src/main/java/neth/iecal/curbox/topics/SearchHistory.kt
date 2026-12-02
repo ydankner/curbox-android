@@ -62,6 +62,9 @@ class SearchHistory(context: Context) {
             .mapNotNull { read(it) }
     }
 
+    /** Today's digest so far, or null when nothing was recorded today. */
+    fun today(): DayDigest? = read(File(dir, "${LocalDate.now()}.json"))
+
     /** Block counts per topic over the last [days] days, for the library screen. */
     fun blockCounts(days: Int = 7): Map<String, Int> {
         val since = LocalDate.now().minusDays((days - 1).toLong()).toString()

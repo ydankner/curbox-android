@@ -29,7 +29,7 @@ class ExchangeProvider : ContentProvider() {
         return try {
             when (method) {
                 METHOD_OUTBOX -> {
-                    val files = runBlocking { hub.outbox() }
+                    val files = runBlocking { hub.outbox(includeToday = extras?.getBoolean(KEY_INCLUDE_TODAY) == true) }
                     Bundle().apply {
                         putStringArrayList(KEY_PATHS, ArrayList(files.map { it.path }))
                         putStringArrayList(KEY_CONTENTS, ArrayList(files.map { it.content }))
@@ -85,6 +85,7 @@ class ExchangeProvider : ContentProvider() {
         const val KEY_PATHS = "paths"
         const val KEY_CONTENTS = "contents"
         const val KEY_TOKENS = "tokens"
+        const val KEY_INCLUDE_TODAY = "includeToday"
         const val KEY_CONTENT = "content"
         const val KEY_COUNT = "count"
         const val KEY_LIBRARY = "library"

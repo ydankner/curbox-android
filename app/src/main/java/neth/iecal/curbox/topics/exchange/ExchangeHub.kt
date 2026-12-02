@@ -50,8 +50,12 @@ class ExchangeHub(context: Context) {
     private val gson = Gson()
     private val pendingRestoreFile = File(appContext.filesDir, "topics/pending_restore.json")
 
-    /** Everything that changed since the relay last confirmed an upload. */
-    suspend fun outbox(): List<OutFile> {
+    /**
+     * Everything that changed since the relay last confirmed an upload. With [includeToday], today's
+     * digest so far is added under a separate "-partial" name, so the full day still goes up once it
+     * is over. The user asks for this from the relay.
+     */
+    suspend fun outbox(includeToday: Boolean = false): List<OutFile> {
         val files = mutableListOf<OutFile>()
         val recipients = keys.reviewAndRecoveryRecipients()
 
@@ -63,6 +67,16 @@ class ExchangeHub(context: Context) {
             if (prefs.getBoolean(sentKey(path), false)) continue
             val plain = gson.toJson(day)
             files += OutFile(path, ExchangeCrypto.seal(plain.toByteArray(), "digest:${day.day}", recipients), "$path|sent")
+        }
+
+        if (includeToday) {
+            history.today()?.let { day ->
+                val name = "${day.day}-partial"
+                val plain = gson.toJson(day)
+                addIfChanged(files, "inbox/digest-$name.json", plain) {
+                    ExchangeCrypto.seal(plain.toByteArray(), "digest:$name", recipients)
+                }
+            }
         }
 
         store.ensureSaved()
