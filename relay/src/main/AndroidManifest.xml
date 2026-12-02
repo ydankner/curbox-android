@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Declared by Curbox with signature protection. Granted only when both apps share a key. -->
+    <uses-permission android:name="neth.iecal.curbox.permission.TOPIC_EXCHANGE" />
+
+    <queries>
+        <provider android:authorities="neth.iecal.curbox.topicexchange" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:label="Curbox Relay"
+        android:icon="@android:drawable/stat_notify_sync"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".RelayJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+    </application>
+
+</manifest>
