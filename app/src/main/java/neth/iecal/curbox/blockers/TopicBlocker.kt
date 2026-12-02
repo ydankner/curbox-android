@@ -65,7 +65,10 @@ class TopicBlocker {
         if (event.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) return
         val packageName = event.packageName?.toString() ?: return
         if (packageName !in TOPIC_TYPING_PACKAGES || event.isPassword) return
-        val text = event.text?.joinToString(" ") ?: return
+        // Some apps leave the event text empty; the source node holds it without walking a tree.
+        val text = event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
+            ?: event.source?.text?.toString()
+            ?: return
         if (text.isBlank()) return
         handler.post { onTyped(packageName, text) }
     }
@@ -73,6 +76,11 @@ class TopicBlocker {
     /** Runs on the website observation worker, so reading the window here is allowed. */
     fun onWebsiteObserved(observation: WebsiteObservation?) {
         observation ?: return
+        // The address bar reports what is being typed too. That is a search in progress, not a site.
+        if (!WebText.looksLikeAddress(observation.urlIdentifier)) {
+            handler.post { onTyped(observation.packageName, observation.urlIdentifier) }
+            return
+        }
         val query = WebText.searchQuery(observation.urlIdentifier)
         if (!isPrivateWindow()) {
             history.recordVisit(WebText.mainDomain(observation.domain))
