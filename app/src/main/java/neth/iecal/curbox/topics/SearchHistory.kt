@@ -34,6 +34,7 @@ class SearchHistory(context: Context) {
     private val dir = File(context.applicationContext.filesDir, "topics/history")
 
     fun recordVisit(domain: String) = edit { day ->
+        if (!isDomain(domain)) return@edit day
         day.copy(domains = day.domains + (domain to (day.domains[domain] ?: 0) + 1))
     }
 
@@ -60,10 +61,14 @@ class SearchHistory(context: Context) {
         return dayFiles()
             .filter { it.nameWithoutExtension < today }
             .mapNotNull { read(it) }
+            .map(::onlyDomains)
     }
 
     /** Today's digest so far, or null when nothing was recorded today. */
-    fun today(): DayDigest? = read(File(dir, "${LocalDate.now()}.json"))
+    fun today(): DayDigest? = read(File(dir, "${LocalDate.now()}.json"))?.let(::onlyDomains)
+
+    /** Drops anything in the site list that is not a plain domain, such as text typed into a URL bar. */
+    private fun onlyDomains(day: DayDigest): DayDigest = day.copy(domains = day.domains.filterKeys(::isDomain))
 
     /** Block counts per topic over the last [days] days, for the library screen. */
     fun blockCounts(days: Int = 7): Map<String, Int> {
@@ -110,5 +115,8 @@ class SearchHistory(context: Context) {
         private const val MAX_QUERY_LENGTH = 200
         private val LOCK = Any()
         private val GSON = Gson()
+        private val DOMAIN = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)+$")
+
+        fun isDomain(text: String): Boolean = DOMAIN.matches(text)
     }
 }
