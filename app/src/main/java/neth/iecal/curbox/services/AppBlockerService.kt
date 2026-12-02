@@ -26,6 +26,7 @@ import neth.iecal.curbox.blockers.FocusModeBlocker
 import neth.iecal.curbox.blockers.KeywordBlocker
 import neth.iecal.curbox.blockers.ReelBlocker
 import neth.iecal.curbox.blockers.ReelScriptRunner
+import neth.iecal.curbox.blockers.TopicBlocker
 import neth.iecal.curbox.blockers.uihider.NodePicker
 import neth.iecal.curbox.blockers.uihider.UiHider
 import neth.iecal.curbox.trackers.AppUsageTracker
@@ -48,6 +49,7 @@ class AppBlockerService : BaseBlockingService() {
     private val uiHider = UiHider()
     private val nodePicker = NodePicker()
     private val antiUninstallBlocker = AntiUninstallBlocker()
+    private val topicBlocker = TopicBlocker()
 
     private var grayScaleFilter = GrayScaleFilter()
 
@@ -105,6 +107,7 @@ class AppBlockerService : BaseBlockingService() {
         try {
             appUsageTracker.onEvent(event)
             mindfulMessage.onEvent(event)
+            topicBlocker.onEvent(event)
         } catch (t: Throwable) {
             if (t is CancellationException) throw t
 
@@ -163,6 +166,14 @@ class AppBlockerService : BaseBlockingService() {
                     crashLogger.logNonFatalError(Exception(t))
                     Log.e("KeywordBlocker", "Website observation check failed", t)
                 }
+                try {
+                    topicBlocker.onWebsiteObserved(observation)
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+
+                    crashLogger.logNonFatalError(Exception(t))
+                    Log.e("TopicBlocker", "Website observation check failed", t)
+                }
             }
         }
     }
@@ -195,6 +206,12 @@ class AppBlockerService : BaseBlockingService() {
             websiteObservationChannel.trySend(observation)
         }
         appUsageTracker.setup(this)
+        try {
+            topicBlocker.setup(this)
+        } catch (t: Throwable) {
+            crashLogger.logNonFatalError(Exception(t))
+            Log.e("TopicBlocker", "Setup failed", t)
+        }
         appBlocker.liveUsage = appUsageTracker::uncommittedUsageSince
         keywordBlocker.liveUsage = appUsageTracker::uncommittedUsageSince
         neth.iecal.curbox.utils.UsageStatsCleaner.watch(this)
@@ -253,6 +270,7 @@ class AppBlockerService : BaseBlockingService() {
             reelUsageTracker.onDestroy()
             websiteUsageTracker.onDestroy()
             appUsageTracker.onDestroy()
+            topicBlocker.onDestroy()
             usageTimerOverlay.release()
 
             eventChannel.close()

@@ -1,0 +1,234 @@
+package neth.iecal.curbox.topics.exchange
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
+import com.google.gson.Gson
+import neth.iecal.curbox.R
+import neth.iecal.curbox.topics.SearchHistory
+import neth.iecal.curbox.topics.TopicLibrary
+import neth.iecal.curbox.topics.TopicStore
+import neth.iecal.curbox.topics.TopicSuggestion
+import neth.iecal.curbox.ui.activity.FragmentActivity
+import neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicSuggestionsFragment
+import neth.iecal.curbox.utils.DataStoreManager
+import kotlinx.coroutines.flow.first
+import java.io.File
+import java.security.MessageDigest
+
+/**
+ * Prepares what the relay app uploads and takes in what it downloads. Runs in the main process.
+ *
+ * Repository layout (paths are shared with the relay and the review):
+ * - `keys/phone.pub.pem`: the phone's public key, so the review can encrypt suggestions.
+ * - `inbox/digest-YYYY-MM-DD.json`: one finished day, for the review and the recovery key.
+ * - `backup/library.json`: the topic library, for the review and the recovery key.
+ * - `backup/settings.json`: all other Curbox settings, for the recovery key only.
+ * - `outbox/suggestions.json`: signed suggestions from the review, encrypted to the phone.
+ */
+class ExchangeHub(context: Context) {
+
+    data class OutFile(val path: String, val content: String, val token: String)
+
+    data class SuggestionsPayload(
+        val issuedAtMs: Long = 0L,
+        val suggestions: List<TopicSuggestion> = emptyList(),
+    )
+
+    data class LibraryBackup(val createdAtMs: Long = 0L, val library: TopicLibrary = TopicLibrary())
+
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("topic_exchange_state", Context.MODE_PRIVATE)
+    private val keys = ExchangeKeys(appContext)
+    private val store = TopicStore(appContext)
+    private val history = SearchHistory(appContext)
+    private val gson = Gson()
+    private val pendingRestoreFile = File(appContext.filesDir, "topics/pending_restore.json")
+
+    /** Everything that changed since the relay last confirmed an upload. */
+    suspend fun outbox(): List<OutFile> {
+        val files = mutableListOf<OutFile>()
+        val recipients = keys.reviewAndRecoveryRecipients()
+
+        val phonePem = ExchangeCrypto.publicKeyToPem(keys.phonePublicKey)
+        addIfChanged(files, PATH_PHONE_KEY, phonePem) { phonePem }
+
+        for (day in history.finishedDays()) {
+            val path = "inbox/digest-${day.day}.json"
+            if (prefs.getBoolean(sentKey(path), false)) continue
+            val plain = gson.toJson(day)
+            files += OutFile(path, ExchangeCrypto.seal(plain.toByteArray(), "digest:${day.day}", recipients), "$path|sent")
+        }
+
+        store.ensureSaved()
+        val library = store.read()
+        val libraryPlain = gson.toJson(library)
+        addIfChanged(files, PATH_LIBRARY_BACKUP, libraryPlain) {
+            ExchangeCrypto.seal(
+                gson.toJson(LibraryBackup(System.currentTimeMillis(), library)).toByteArray(),
+                PURPOSE_LIBRARY,
+                recipients
+            )
+        }
+
+        val settingsPlain = DataStoreManager(appContext).exportSettingsBackup()
+        addIfChanged(files, PATH_SETTINGS_BACKUP, settingsPlain) {
+            ExchangeCrypto.seal(
+                settingsPlain.toByteArray(),
+                PURPOSE_SETTINGS,
+                listOf(ExchangeCrypto.Recipient.Secret(ExchangeCrypto.KID_RECOVERY, keys.recoveryKey()))
+            )
+        }
+        return files
+    }
+
+    /** The relay calls this with the tokens of files it uploaded. */
+    fun acknowledge(tokens: List<String>) {
+        prefs.edit {
+            for (token in tokens) {
+                val path = token.substringBefore('|')
+                val value = token.substringAfter('|')
+                if (value == "sent") putBoolean(sentKey(path), true) else putString(hashKey(path), value)
+            }
+        }
+    }
+
+    /** Checks, decrypts and queues suggestions. Returns how many are new. */
+    fun receiveSuggestions(signedJson: String): Int {
+        val envelope = ExchangeCrypto.verify(signedJson, keys.signingKey)
+        val plain = ExchangeCrypto.openWithPrivateKey(
+            envelope, ExchangeCrypto.KID_PHONE, keys.phonePrivateKey, PURPOSE_SUGGESTIONS
+        )
+        val payload = gson.fromJson(plain.decodeToString(), SuggestionsPayload::class.java) ?: return 0
+        var added = 0
+        store.update(isDelayEnabled = false) { library ->
+            if (payload.issuedAtMs <= library.lastSuggestionsIssuedAtMs) return@update library
+            val known = library.approvedSuggestionIds.toSet() +
+                library.rejectedSuggestions.map { it.id } +
+                library.pendingSuggestions.map { it.id }
+            val fresh = payload.suggestions.map(::sanitize).filter { it.id.isNotBlank() && it.id !in known }
+            added = fresh.size
+            library.copy(
+                pendingSuggestions = library.pendingSuggestions + fresh,
+                lastSuggestionsIssuedAtMs = payload.issuedAtMs
+            )
+        }
+        if (added > 0) notifySuggestions(added)
+        return added
+    }
+
+    fun receiveRestore(envelopeJson: String) {
+        pendingRestoreFile.parentFile?.mkdirs()
+        pendingRestoreFile.writeText(envelopeJson)
+    }
+
+    val hasPendingRestore: Boolean get() = pendingRestoreFile.exists()
+
+    /**
+     * Restores the library and, when the relay also fetched it, the settings backup. Changes that
+     * block less still wait for the settings change delay.
+     */
+    suspend fun restore(recoveryKey: ByteArray): TopicStore.Result {
+        val bundle = gson.fromJson(pendingRestoreFile.readText(), RestoreBundle::class.java)
+        val libraryPlain = ExchangeCrypto.openWithSecret(
+            bundle.library, ExchangeCrypto.KID_RECOVERY, recoveryKey, PURPOSE_LIBRARY
+        )
+        val backup = gson.fromJson(libraryPlain.decodeToString(), LibraryBackup::class.java)
+        if (bundle.settings.isNotBlank()) {
+            val settingsPlain = ExchangeCrypto.openWithSecret(
+                bundle.settings, ExchangeCrypto.KID_RECOVERY, recoveryKey, PURPOSE_SETTINGS
+            )
+            DataStoreManager(appContext).importSettingsBackup(settingsPlain.decodeToString())
+        }
+        val isDelayEnabled = DataStoreManager(appContext).settings.first().settingsChangeDelayConfig2.isEnabled
+        val result = store.replace(backup.library, isDelayEnabled)
+        keys.storeRecoveryKey(recoveryKey)
+        pendingRestoreFile.delete()
+        return result
+    }
+
+    /** What the relay hands over for a restore: both backup envelopes as downloaded. */
+    data class RestoreBundle(val library: String = "", val settings: String = "")
+
+    private fun addIfChanged(files: MutableList<OutFile>, path: String, plain: String, seal: () -> String) {
+        val hash = sha256(plain)
+        if (prefs.getString(hashKey(path), null) == hash) return
+        files += OutFile(path, seal(), "$path|$hash")
+    }
+
+    @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
+    private fun sanitize(s: TopicSuggestion): TopicSuggestion = s.copy(
+        id = s.id ?: "",
+        kind = s.kind ?: "",
+        topicId = s.topicId ?: "",
+        terms = s.terms ?: emptyList(),
+        domains = s.domains ?: emptyList(),
+        reason = s.reason ?: "",
+        evidence = s.evidence ?: "",
+        topic = s.topic?.let { t ->
+            t.copy(
+                id = t.id ?: "",
+                name = t.name ?: "",
+                category = t.category ?: "",
+                terms = t.terms ?: emptyList(),
+                domains = t.domains ?: emptyList(),
+            )
+        }
+    )
+
+    private fun notifySuggestions(count: Int) {
+        try {
+            val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    appContext.getString(R.string.topic_suggestions_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT
+                )
+            )
+            val open = PendingIntent.getActivity(
+                appContext,
+                1,
+                Intent(appContext, FragmentActivity::class.java)
+                    .putExtra("fragment", TopicSuggestionsFragment.FRAGMENT_ID)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
+                .setSmallIcon(R.drawable.icon)
+                .setContentTitle(
+                    appContext.resources.getQuantityString(R.plurals.topic_suggestions_ready, count, count)
+                )
+                .setContentText(appContext.getString(R.string.topic_suggestions_ready_text))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(NOTIFICATION_ID, notification)
+        } catch (e: Exception) {
+            Log.w("ExchangeHub", "Could not show the suggestions notification", e)
+        }
+    }
+
+    private fun sentKey(path: String) = "sent_$path"
+    private fun hashKey(path: String) = "hash_$path"
+
+    private fun sha256(text: String): String =
+        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        const val PATH_PHONE_KEY = "keys/phone.pub.pem"
+        const val PATH_LIBRARY_BACKUP = "backup/library.json"
+        const val PATH_SETTINGS_BACKUP = "backup/settings.json"
+        const val PATH_SUGGESTIONS = "outbox/suggestions.json"
+        const val PURPOSE_LIBRARY = "backup:library"
+        const val PURPOSE_SETTINGS = "backup:settings"
+        const val PURPOSE_SUGGESTIONS = "suggestions"
+        private const val CHANNEL_ID = "topic_suggestions"
+        private const val NOTIFICATION_ID = 7302
+    }
+}

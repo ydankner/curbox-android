@@ -1,0 +1,15 @@
+package neth.iecal.curbox.hardcoded
+
+/** Apps whose text boxes the topic blocker reads while the user types. */
+val TOPIC_TYPING_PACKAGES: Set<String> = URL_BAR_ID_LIST.keys + setOf(
+    // Google app search box and the home screen search widget.
+    "com.google.android.googlequicksearchbox",
+    // Claude app message box.
+    "com.anthropic.claude",
+)
+
+/**
+ * Words found in the view ids or descriptions of a browser's private mode toolbar. When any of
+ * them shows up, nothing from that page is recorded.
+ */
+val PRIVATE_MODE_MARKERS = listOf("incognito", "private")

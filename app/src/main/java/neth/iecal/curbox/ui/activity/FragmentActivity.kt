@@ -109,6 +109,9 @@ class FragmentActivity : AppCompatActivity() {
             SettingsChangeDelayFragment.FRAGMENT_ID,
             neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementsFragment.FRAGMENT_ID,
             neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementEditorFragment.FRAGMENT_ID,
+            neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicsFragment.FRAGMENT_ID,
+            neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicEditorFragment.FRAGMENT_ID,
+            neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicSuggestionsFragment.FRAGMENT_ID,
             CreateKeywordGroupFragment.FRAGMENT_ID -> {
                 // Hide bottom nav for these standalone fragments
                 bottomNav.visibility = android.view.View.GONE
@@ -122,6 +125,9 @@ class FragmentActivity : AppCompatActivity() {
                     CreateKeywordGroupFragment.FRAGMENT_ID -> CreateKeywordGroupFragment()
                     neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementsFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementsFragment()
                     neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementEditorFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementEditorFragment()
+                    neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicsFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicsFragment()
+                    neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicEditorFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicEditorFragment()
+                    neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicSuggestionsFragment.FRAGMENT_ID -> neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicSuggestionsFragment()
                     UiHiderFragment.FRAGMENT_ID -> UiHiderFragment()
                     UiHiderEditorFragment.FRAGMENT_ID -> UiHiderEditorFragment()
                     AutoDndFragment.FRAGMENT_ID -> AutoDndFragment()

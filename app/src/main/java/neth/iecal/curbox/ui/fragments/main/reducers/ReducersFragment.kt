@@ -56,6 +56,13 @@ class ReducersFragment : Fragment() {
             startActivity(intent)
         }
 
+        view.findViewById<MaterialCardView>(R.id.card_topics).setOnClickListener {
+            val intent = Intent(requireContext(), FragmentActivity::class.java).apply {
+                putExtra("fragment", neth.iecal.curbox.ui.fragments.main.reducers.topics.TopicsFragment.FRAGMENT_ID)
+            }
+            startActivity(intent)
+        }
+
         view.findViewById<MaterialCardView>(R.id.card_access_requirements).setOnClickListener {
             val intent = Intent(requireContext(), FragmentActivity::class.java).apply {
                 putExtra("fragment", neth.iecal.curbox.ui.fragments.main.reducers.accessRequirements.AccessRequirementsFragment.FRAGMENT_ID)

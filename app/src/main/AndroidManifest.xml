@@ -24,6 +24,10 @@
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Lets the Curbox relay app (signed with the same key) exchange encrypted topic files. -->
+    <permission
+        android:name="neth.iecal.curbox.permission.TOPIC_EXCHANGE"
+        android:protectionLevel="signature" />
     <application
         android:name=".Curbox"
         android:allowBackup="true"
@@ -162,6 +166,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <provider
+            android:name=".topics.exchange.ExchangeProvider"
+            android:authorities="${applicationId}.topicexchange"
+            android:exported="true"
+            android:permission="neth.iecal.curbox.permission.TOPIC_EXCHANGE" />
+
+        <receiver
+            android:name=".topics.WrongBlockReceiver"
+            android:exported="false"
+            android:process=":app_blocker_service" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

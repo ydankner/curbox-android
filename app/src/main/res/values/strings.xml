@@ -1825,4 +1825,73 @@
     <string name="unit_minutes">Minutes</string>
     <string name="unit_hours">Hours</string>
     <string name="unit_days">Days</string>
+
+    <!-- Topics: blocking subjects such as Iran or stocks while typing -->
+    <string name="topics_title">Topics</string>
+    <string name="topics_desc">Curbox stops these topics while you type a search or a Claude message, and on the sites you list. Your journal opens instead.</string>
+    <string name="topics_search_hint">Search topics and words</string>
+    <string name="topics_empty">No topics yet.</string>
+    <string name="topics_no_match">Nothing matches your search.</string>
+    <string name="topics_all">All</string>
+    <string name="topics_new">New topic</string>
+    <string name="topics_suggestions_button">Suggestions (%1$d)</string>
+    <string name="topics_backup_button">Backup</string>
+    <string name="topics_alternative_button">After a block, open %1$s</string>
+    <string name="topics_alternative_none">After a block, open nothing</string>
+    <string name="topics_alternative_pick">App to open after a block</string>
+    <string name="topics_alternative_nothing">Nothing</string>
+    <string name="topic_summary_words">%1$d words</string>
+    <string name="topic_summary_sites">%1$d sites</string>
+    <string name="topic_summary_blocked">blocked %1$d times this week</string>
+    <string name="topic_summary_off">Off</string>
+    <string name="topic_summary_suggested">suggested</string>
+    <string name="topic_summary_match">Matches \"%1$s\"</string>
+    <string name="topic_uncategorized">Other</string>
+    <string name="topic_edit">Edit topic</string>
+    <string name="topic_name">Name</string>
+    <string name="topic_category">Category</string>
+    <string name="topic_terms">Words and phrases</string>
+    <string name="topic_terms_helper">One per line, in any language. Hebrew prefixes like ב or ה are matched too.</string>
+    <string name="topic_domains">Sites</string>
+    <string name="topic_domains_helper">One per line, like investing.com. Its subdomains are blocked too.</string>
+    <string name="topic_enabled">On</string>
+    <string name="topic_save">Save</string>
+    <string name="topic_name_required">Give the topic a name</string>
+    <string name="topic_delete_confirm">Delete this topic?</string>
+    <string name="topic_waits_for_delay">This blocks less, so it is not allowed while your settings change delay is on.</string>
+    <string name="topic_saved">Saved</string>
+    <string name="topic_blocked_title">Blocked: %1$s</string>
+    <string name="topic_blocked_text">Take a breath. Try writing about it instead.</string>
+    <string name="topic_wrong_block">Wrong block</string>
+    <string name="topic_wrong_block_saved">Thanks. The next review will look at it.</string>
+    <string name="topic_channel_name">Blocked topics</string>
+    <string name="topic_suggestions_channel_name">Rule suggestions</string>
+    <plurals name="topic_suggestions_ready">
+        <item quantity="one">%d new rule suggestion</item>
+        <item quantity="other">%d new rule suggestions</item>
+    </plurals>
+    <string name="topic_suggestions_ready_text">Tap to approve or reject them.</string>
+    <string name="topic_suggestions_title">Suggestions</string>
+    <string name="topic_suggestions_desc">The daily review found these in your searches. Nothing changes until you approve it.</string>
+    <string name="topic_suggestions_empty">No suggestions right now.</string>
+    <string name="topic_suggestion_new_topic">New topic: %1$s</string>
+    <string name="topic_suggestion_add_terms">Add words to %1$s</string>
+    <string name="topic_suggestion_add_domains">Add sites to %1$s</string>
+    <string name="topic_suggestion_remove_terms">Remove words from %1$s</string>
+    <string name="topic_suggestion_unknown_topic">a deleted topic</string>
+    <string name="topic_suggestion_approve">Approve</string>
+    <string name="topic_suggestion_reject">Reject</string>
+    <string name="topic_suggestion_evidence">Seen: %1$s</string>
+    <string name="topic_backup_title">Backup</string>
+    <string name="topic_backup_message">The relay app saves an encrypted copy of your rules in your private repository. To restore it on a new phone you need this code. Keep it in your password manager.
+
+%1$s</string>
+    <string name="topic_backup_copy">Copy code</string>
+    <string name="topic_backup_copied">Code copied</string>
+    <string name="topic_backup_restore">Restore</string>
+    <string name="topic_restore_title">Restore your rules</string>
+    <string name="topic_restore_message">Enter your recovery code.</string>
+    <string name="topic_restore_bad_code">That code does not look right.</string>
+    <string name="topic_restore_failed">Could not restore with that code.</string>
+    <string name="topic_restore_done">Your rules are back.</string>
 </resources>
