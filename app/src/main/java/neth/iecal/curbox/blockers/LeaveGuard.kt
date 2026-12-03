@@ -7,7 +7,8 @@ import neth.iecal.curbox.ui.activity.LeavePauseActivity
 
 /**
  * After a topic block opens the alternative app (Day One), leaving it soon after shows a short
- * pause first, so going back to the phone is a choice and not a reflex. Lives in the blocker
+ * pause first, so going back to the phone is a choice and not a reflex. Time already spent in the
+ * journal counts toward the pause, so someone who stayed 20 seconds leaves freely. Lives in the blocker
  * service process, which also hosts [LeavePauseActivity], so both share this state.
  */
 object LeaveGuard {
@@ -43,6 +44,12 @@ object LeaveGuard {
     /** When the current pause may be dismissed, or 0 when no pause is waiting for a choice. */
     @Volatile var pauseEndsAtMs = 0L
         private set
+    @Volatile private var pauseStartedAtMs = 0L
+
+    /** Calm time since the block, in the journal or on the pause. Enough of it means no pause. */
+    @Volatile private var calmMs = 0L
+    /** When the journal came to the front, or 0 while it is not in front. */
+    @Volatile private var inAlternativeSinceMs = 0L
 
     // Accessibility thread only.
     private var foreground: String? = null
@@ -51,9 +58,12 @@ object LeaveGuard {
     /** The block just opened [packageName]. */
     fun start(packageName: String) {
         if (packageName.isBlank()) return
+        val now = System.currentTimeMillis()
         alternativePackage = packageName
-        guardUntilMs = System.currentTimeMillis() + GUARD_MS
+        guardUntilMs = now + GUARD_MS
         pauseEndsAtMs = 0L
+        calmMs = 0L
+        inAlternativeSinceMs = now
     }
 
     /** "Leave" after the countdown: the guard ends until the next block. */
@@ -62,8 +72,10 @@ object LeaveGuard {
         pauseEndsAtMs = 0L
     }
 
-    /** "Back to the journal": no pause waits any more, but the guard stays on. */
+    /** "Back to the journal": no pause waits any more, and the time on the pause counts as calm. */
     fun returnToAlternative() {
+        if (pauseStartedAtMs > 0L) calmMs += System.currentTimeMillis() - pauseStartedAtMs
+        pauseStartedAtMs = 0L
         pauseEndsAtMs = 0L
     }
 
@@ -73,18 +85,34 @@ object LeaveGuard {
         if (packageName in keyboards(context)) return
         val previous = foreground
         foreground = packageName
-        if (System.currentTimeMillis() > guardUntilMs) {
+        val now = System.currentTimeMillis()
+        if (now > guardUntilMs) {
             pauseEndsAtMs = 0L
             return
         }
         val alternative = alternativePackage
-        if (packageName == alternative) return
+        if (packageName == alternative) {
+            if (inAlternativeSinceMs == 0L) inAlternativeSinceMs = now
+            return
+        }
+        if (inAlternativeSinceMs > 0L) {
+            calmMs += now - inAlternativeSinceMs
+            inAlternativeSinceMs = 0L
+        }
         // A waiting pause comes back whatever the user switches to, so Home twice does not skip it.
-        if (pauseEndsAtMs > 0L || previous == alternative) showPause(context)
+        if (pauseEndsAtMs > 0L) {
+            showPause(context)
+        } else if (previous == alternative) {
+            if (calmMs >= PAUSE_MS) release() else showPause(context)
+        }
     }
 
     private fun showPause(context: Context) {
-        if (pauseEndsAtMs == 0L) pauseEndsAtMs = System.currentTimeMillis() + PAUSE_MS
+        if (pauseEndsAtMs == 0L) {
+            val now = System.currentTimeMillis()
+            pauseStartedAtMs = now
+            pauseEndsAtMs = now + (PAUSE_MS - calmMs).coerceAtLeast(1_000L)
+        }
         val intent = Intent(context, LeavePauseActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         try {
