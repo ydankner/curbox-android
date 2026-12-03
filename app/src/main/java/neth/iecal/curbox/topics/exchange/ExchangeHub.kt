@@ -54,7 +54,7 @@ class ExchangeHub(context: Context) {
 
     /**
      * What the review needs to know about the news group. [windows] are the times its allowance
-     * applies, as "HH:MM-HH:MM", and [limitMinutes] is the allowance inside them; 0 means the sites
+     * applies, as "HH:MM-HH:MM", and [limitMinutes] is the allowance in each window separately; 0 means the sites
      * are fully blocked then. Keys are "everyday" or a weekday name. Outside the windows the sites
      * are open.
      */

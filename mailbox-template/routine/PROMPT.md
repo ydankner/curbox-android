@@ -52,8 +52,9 @@ committing or emailing.
 - `sites`: the sites already in it. A site there also covers its subdomains.
 - `windows`: when its allowance applies, as "HH:MM-HH:MM", under "everyday" or a weekday name.
   Outside these times the sites are open without limit.
-- `limitMinutes`: the allowance inside the windows, under "everyday" or a weekday name. 0 means
-  the sites are fully blocked during the windows.
+- `limitMinutes`: the allowance for EACH window separately, under "everyday" or a weekday name.
+  Time in one window does not count against another, so 24 one hour windows with a limit of 3 mean
+  3 minutes per hour. 0 means the sites are fully blocked during the windows.
 - `isActive`: false means the group is switched off; still suggest sites, but mention it in the
   email.
 
@@ -89,8 +90,8 @@ markets news) that are not in `newsGroup.sites` and not already blocked by a top
 `add_to_news_group` for such a site when either is true on a day:
 
 - Time on it fell inside a window whose limit is 0.
-- Total time on news sites inside the windows (sites in the group plus this one) went past
-  `limitMinutes` for that day.
+- Inside one window, total time on news sites (sites in the group plus this one) went past
+  `limitMinutes`. `siteSeconds` is per hour, so add up the hours that the window covers.
 
 Put the day's weekday in mind: use the weekday entry when there is no "everyday" one. Group several
 sites into one suggestion when they share a reason. Skip a site with under 2 minutes in total, and
@@ -131,7 +132,7 @@ short lists, one small table at most), plus the same text in `body`. Write plain
 a short note from a friend who looked at the numbers. Sections:
 
 1. **Your day.** Total time on sites, and the busiest hours. The top sites by time, with minutes.
-   Time on news sites, and how it compares to the news group's allowance and times. How many
+   Time on news sites, and how it compares to the news group's allowance per window. How many
    times each topic blocked something. Give counts and themes of searches rather than a long list;
    quote at most a few searches that matter for the goals.
 2. **Suggestions.** Each suggestion sent today in one line, and a reminder that they wait in the
