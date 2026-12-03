@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -60,12 +61,14 @@ class TopicSuggestionsFragment : Fragment() {
     private fun decide(suggestion: TopicSuggestion, approve: Boolean) {
         val context = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) { TopicSuggestions.decide(store, suggestion, approve) }
-            if (result != TopicStore.Result.WAITS_FOR_DELAY) {
+            val outcome = withContext(Dispatchers.IO) { TopicSuggestions.decide(context, store, suggestion, approve) }
+            val decided = outcome == TopicSuggestions.Outcome.APPROVED || outcome == TopicSuggestions.Outcome.REJECTED
+            if (decided) {
                 NotificationManagerCompat.from(context).cancel(TopicSuggestions.notificationId(suggestion.id))
+            } else {
+                Toast.makeText(context, TopicSuggestions.message(outcome), Toast.LENGTH_LONG).show()
             }
             if (_binding == null) return@launch
-            context.showTopicResult(result)
             load()
         }
     }

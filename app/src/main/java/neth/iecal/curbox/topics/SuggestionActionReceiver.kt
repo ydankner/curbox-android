@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import neth.iecal.curbox.R
 
 /**
  * Handles Approve and Reject on a suggestion notification. It works without opening Curbox, so the
@@ -33,13 +32,11 @@ class SuggestionActionReceiver : BroadcastReceiver() {
                     manager.cancel(notificationId)
                     return@launch
                 }
-                val result = TopicSuggestions.decide(store, suggestion, approve)
-                val message = when {
-                    result == TopicStore.Result.WAITS_FOR_DELAY -> R.string.topic_waits_for_delay
-                    approve -> R.string.topic_suggestion_approved
-                    else -> R.string.topic_suggestion_rejected
+                val outcome = TopicSuggestions.decide(appContext, store, suggestion, approve)
+                val message = TopicSuggestions.message(outcome)
+                if (outcome == TopicSuggestions.Outcome.APPROVED || outcome == TopicSuggestions.Outcome.REJECTED) {
+                    manager.cancel(notificationId)
                 }
-                if (result != TopicStore.Result.WAITS_FOR_DELAY) manager.cancel(notificationId)
                 withContext(Dispatchers.Main) {
                     Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
                 }

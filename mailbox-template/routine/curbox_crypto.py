@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA256(), label=None)
-KINDS = {"new_topic", "add_terms", "add_domains", "remove_terms"}
+KINDS = {"new_topic", "add_terms", "add_domains", "remove_terms", "add_to_news_group"}
 
 
 def b64(data: bytes) -> str:
@@ -99,6 +99,9 @@ def validate(suggestions: list) -> list:
             topic = s.get("topic") or {}
             if not topic.get("name") or not (topic.get("terms") or topic.get("domains")):
                 raise ValueError("new_topic needs topic.name and terms or domains")
+        elif kind == "add_to_news_group":
+            if not s.get("domains"):
+                raise ValueError("add_to_news_group needs domains")
         elif not s.get("topicId"):
             raise ValueError(f"{kind} needs topicId")
         if not s.get("id"):

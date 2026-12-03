@@ -1874,6 +1874,13 @@
     <string name="topic_suggestion_add_domains">Add sites to %1$s</string>
     <string name="topic_suggestion_remove_terms">Remove words from %1$s</string>
     <string name="topic_suggestion_unknown_topic">a deleted topic</string>
+    <string name="topic_suggestion_add_to_news_group">Add sites to your news group</string>
+    <string name="topic_suggestion_no_news_group">Choose a news group on the Topics screen first.</string>
+    <string name="topics_news_group_button">News group: %1$s</string>
+    <string name="topics_news_group_none">News group: none</string>
+    <string name="topics_news_group_pick">Website group that limits news</string>
+    <string name="topics_news_group_nothing">None</string>
+    <string name="topics_news_group_no_groups">Create a website group for news in the Website blocker first.</string>
     <string name="topic_suggestion_approve">Approve</string>
     <string name="topic_suggestion_reject">Reject</string>
     <string name="topic_suggestion_approved">Approved. Curbox now blocks these too.</string>

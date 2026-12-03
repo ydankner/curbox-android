@@ -20,9 +20,12 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.chip.Chip
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import neth.iecal.curbox.R
+import neth.iecal.curbox.data.models.KeywordGroup
+import neth.iecal.curbox.utils.DataStoreManager
 import neth.iecal.curbox.databinding.FragmentTopicsBinding
 import neth.iecal.curbox.databinding.ItemTopicBinding
 import neth.iecal.curbox.databinding.ItemTopicHeaderBinding
@@ -52,6 +55,7 @@ class TopicsFragment : Fragment() {
 
     private var library = TopicLibrary()
     private var blockCounts: Map<String, Int> = emptyMap()
+    private var websiteGroups: List<KeywordGroup> = emptyList()
     private var selectedCategory: String? = null
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -70,6 +74,7 @@ class TopicsFragment : Fragment() {
         }
         binding.btnBackup.setOnClickListener { showBackup() }
         binding.btnAlternativeApp.setOnClickListener { pickAlternativeApp() }
+        binding.btnNewsGroup.setOnClickListener { pickNewsGroup() }
         binding.etSearch.doAfterTextChanged { render() }
     }
 
@@ -85,9 +90,11 @@ class TopicsFragment : Fragment() {
                 store.ensureSaved()
                 store.read() to SearchHistory(context).blockCounts()
             }
+            val groups = websiteGroups()
             if (_binding == null) return@launch
             library = loaded
             blockCounts = counts
+            websiteGroups = groups
             renderChips()
             renderHeaderButtons()
             render()
@@ -104,6 +111,32 @@ class TopicsFragment : Fragment() {
         } else {
             getString(R.string.topics_alternative_button, requireContext().appLabel(alternative))
         }
+        val newsGroup = websiteGroups.find { it.id == library.newsGroupId }
+        binding.btnNewsGroup.text = if (newsGroup == null) {
+            getString(R.string.topics_news_group_none)
+        } else {
+            getString(R.string.topics_news_group_button, newsGroup.name)
+        }
+    }
+
+    private suspend fun websiteGroups(): List<KeywordGroup> = withContext(Dispatchers.IO) {
+        DataStoreManager(requireContext().applicationContext).settings.first().keywordBlockerConfig.keywordGroups
+    }
+
+    private fun pickNewsGroup() {
+        val groups = websiteGroups
+        if (groups.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.topics_news_group_no_groups, Toast.LENGTH_LONG).show()
+            return
+        }
+        val labels = listOf(getString(R.string.topics_news_group_nothing)) + groups.map { it.name }
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(R.string.topics_news_group_pick)
+            .setItems(labels.toTypedArray()) { _, which ->
+                val id = if (which == 0) "" else groups[which - 1].id
+                saveLibrary { it.copy(newsGroupId = id) }
+            }
+            .show()
     }
 
     private fun categoryOf(topic: Topic) = topic.category.ifBlank { getString(R.string.topic_uncategorized) }

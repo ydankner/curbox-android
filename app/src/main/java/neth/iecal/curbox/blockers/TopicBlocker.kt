@@ -96,17 +96,28 @@ class TopicBlocker {
     }
 
     /** Runs on the website observation worker, so reading the window here is allowed. */
+    // The site being timed for the daily summary. Never set for a private tab.
+    private var visitDomain: String? = null
+    private var visitStartMs = 0L
+
     fun onWebsiteObserved(observation: WebsiteObservation?) {
-        observation ?: return
+        if (observation == null) {
+            finishVisit()
+            return
+        }
         // The address bar reports what is being typed too. That is a search in progress, not a site.
         if (!WebText.looksLikeAddress(observation.urlIdentifier)) {
             handler.post { onTyped(observation.packageName, observation.urlIdentifier) }
             return
         }
         val query = WebText.searchQuery(observation.urlIdentifier)
+        finishVisit()
         if (!isPrivateWindow()) {
-            history.recordVisit(WebText.mainDomain(observation.domain))
+            val domain = WebText.mainDomain(observation.domain)
+            history.recordVisit(domain)
             query?.let { history.recordSearch(it) }
+            visitDomain = domain
+            visitStartMs = System.currentTimeMillis()
         }
         handler.post {
             // A page loaded after typing, so the typed text was submitted.
@@ -119,7 +130,15 @@ class TopicBlocker {
         }
     }
 
+    /** Adds the time since the current site loaded. Observations arrive one at a time on one worker. */
+    private fun finishVisit() {
+        val domain = visitDomain ?: return
+        visitDomain = null
+        history.recordTime(domain, visitStartMs, System.currentTimeMillis())
+    }
+
     fun onDestroy() {
+        finishVisit()
         if (::thread.isInitialized) thread.quitSafely()
     }
 

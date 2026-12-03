@@ -48,6 +48,8 @@ data class TopicSuggestion(
         const val KIND_ADD_DOMAINS = "add_domains"
         /** Loosens a topic after a wrong block, so it waits for the settings change delay. */
         const val KIND_REMOVE_TERMS = "remove_terms"
+        /** Adds news sites to the website group chosen as [TopicLibrary.newsGroupId]. */
+        const val KIND_ADD_TO_NEWS_GROUP = "add_to_news_group"
     }
 }
 
@@ -64,6 +66,11 @@ data class TopicLibrary(
     /** Issue time of the newest suggestion file applied, so an old file is never applied again. */
     val lastSuggestionsIssuedAtMs: Long = 0L,
     val isSeeded: Boolean = false,
+    /**
+     * Id of the website group that limits news. The review sees its times and sites, and may suggest
+     * adding news sites that are missing from it. Empty means none.
+     */
+    val newsGroupId: String = "",
 ) {
     companion object {
         const val DEFAULT_ALTERNATIVE_APP = "com.dayoneapp.dayone"

@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
 import com.google.gson.Gson
 import neth.iecal.curbox.R
+import neth.iecal.curbox.data.models.ScheduledUsageConfig
+import neth.iecal.curbox.data.models.TimeInterval
 import neth.iecal.curbox.topics.SearchHistory
 import neth.iecal.curbox.topics.SuggestionActionReceiver
 import neth.iecal.curbox.topics.Topic
@@ -43,7 +45,26 @@ class ExchangeHub(context: Context) {
         val suggestions: List<TopicSuggestion> = emptyList(),
     )
 
-    data class LibraryBackup(val createdAtMs: Long = 0L, val library: TopicLibrary = TopicLibrary())
+    data class LibraryBackup(
+        val createdAtMs: Long = 0L,
+        val library: TopicLibrary = TopicLibrary(),
+        /** The website group chosen for news, for the review only. A restore ignores it. */
+        val newsGroup: NewsGroupSummary? = null,
+    )
+
+    /**
+     * What the review needs to know about the news group. [windows] are the times its allowance
+     * applies, as "HH:MM-HH:MM", and [limitMinutes] is the allowance inside them; 0 means the sites
+     * are fully blocked then. Keys are "everyday" or a weekday name. Outside the windows the sites
+     * are open.
+     */
+    data class NewsGroupSummary(
+        val name: String = "",
+        val isActive: Boolean = false,
+        val windows: Map<String, List<String>> = emptyMap(),
+        val limitMinutes: Map<String, Long> = emptyMap(),
+        val sites: List<String> = emptyList(),
+    )
 
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("topic_exchange_state", Context.MODE_PRIVATE)
@@ -84,10 +105,11 @@ class ExchangeHub(context: Context) {
 
         store.ensureSaved()
         val library = store.read()
-        val libraryPlain = gson.toJson(library)
+        val newsGroup = newsGroupSummary(library.newsGroupId)
+        val libraryPlain = gson.toJson(library) + gson.toJson(newsGroup)
         addIfChanged(files, PATH_LIBRARY_BACKUP, libraryPlain) {
             ExchangeCrypto.seal(
-                gson.toJson(LibraryBackup(System.currentTimeMillis(), library)).toByteArray(),
+                gson.toJson(LibraryBackup(System.currentTimeMillis(), library, newsGroup)).toByteArray(),
                 PURPOSE_LIBRARY,
                 recipients
             )
@@ -172,6 +194,31 @@ class ExchangeHub(context: Context) {
 
     /** What the relay hands over for a restore: both backup envelopes as downloaded. */
     data class RestoreBundle(val library: String = "", val settings: String = "")
+
+    private suspend fun newsGroupSummary(groupId: String): NewsGroupSummary? {
+        if (groupId.isBlank()) return null
+        val group = DataStoreManager(appContext).settings.first().keywordBlockerConfig.keywordGroups
+            .find { it.id == groupId } ?: return null
+        val config = group.config ?: ScheduledUsageConfig()
+        val schedule = config.schedule
+        val windows = if (schedule.isEveryday) {
+            mapOf(EVERYDAY to schedule.everydayIntervals.map(::formatInterval))
+        } else {
+            WEEKDAYS.indices.associate { day ->
+                WEEKDAYS[day] to schedule.dailyIntervals[day].orEmpty().map(::formatInterval)
+            }
+        }
+        val usage = config.usage
+        val limits = if (usage.isDailyUniform) {
+            mapOf(EVERYDAY to usage.uniformLimit)
+        } else {
+            WEEKDAYS.indices.associate { day -> WEEKDAYS[day] to usage.dailyLimits.getOrElse(day) { 0L } }
+        }
+        return NewsGroupSummary(group.name, group.isActive, windows, limits, group.selectedKeywords)
+    }
+
+    private fun formatInterval(i: TimeInterval) =
+        "%02d:%02d-%02d:%02d".format(i.startHour, i.startMinute, i.endHour, i.endMinute)
 
     private fun addIfChanged(files: MutableList<OutFile>, path: String, plain: String, seal: () -> String) {
         val hash = sha256(plain)
@@ -264,5 +311,8 @@ class ExchangeHub(context: Context) {
         const val PURPOSE_SETTINGS = "backup:settings"
         const val PURPOSE_SUGGESTIONS = "suggestions"
         private const val CHANNEL_ID = "topic_suggestions"
+        private const val EVERYDAY = "everyday"
+        /** Index 0 is Sunday, like the website blocker's own settings. */
+        private val WEEKDAYS = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
     }
 }
