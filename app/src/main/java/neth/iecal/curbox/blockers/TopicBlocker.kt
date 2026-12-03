@@ -18,6 +18,7 @@ import neth.iecal.curbox.hardcoded.PRIVATE_MODE_MARKERS
 import neth.iecal.curbox.hardcoded.SEARCH_RESULT_BOX_IDS
 import neth.iecal.curbox.hardcoded.TOPIC_TYPING_PACKAGES
 import neth.iecal.curbox.services.AppBlockerService
+import neth.iecal.curbox.topics.ResultsCheck
 import neth.iecal.curbox.topics.SearchHistory
 import neth.iecal.curbox.topics.Topic
 import neth.iecal.curbox.topics.TopicMatcher
@@ -67,6 +68,9 @@ class TopicBlocker {
     /** Cheap: reads the text the event carries and hands it to the topic thread. */
     fun onEvent(event: AccessibilityEvent) {
         val packageName = event.packageName?.toString() ?: return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            LeaveGuard.onWindowChanged(service, packageName)
+        }
         if (packageName !in TOPIC_TYPING_PACKAGES || event.isPassword) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
@@ -95,11 +99,13 @@ class TopicBlocker {
         }
     }
 
-    /** Runs on the website observation worker, so reading the window here is allowed. */
     // The site being timed for the daily summary. Never set for a private tab.
     private var visitDomain: String? = null
     private var visitStartMs = 0L
+    // Bumped by every page change, so a results scan for an old page never runs. Topic thread only.
+    private var resultsScanToken = 0
 
+    /** Runs on the website observation worker, so reading the window here is allowed. */
     fun onWebsiteObserved(observation: WebsiteObservation?) {
         if (observation == null) {
             finishVisit()
@@ -123,11 +129,57 @@ class TopicBlocker {
             // A page loaded after typing, so the typed text was submitted.
             checkPendingNow(observation.packageName)
             reloadIfChanged()
+            resultsScanToken++
             val topic = matcher.matchDomain(observation.domain)
                 ?: query?.let { matcher.matchText(it) }
-                ?: return@post
-            block(topic, query.orEmpty(), clearTypedText = false)
+            if (topic != null) {
+                block(topic, query.orEmpty(), clearTypedText = false)
+            } else if (query != null) {
+                scheduleResultsScan(query)
+            }
         }
+    }
+
+    /**
+     * Reads a results page a few times while it loads. The engine's own correction and titles
+     * name the topic even when the search was misspelled or abbreviated. Only results pages are
+     * read: ordinary sites, like news sites, follow their website group limits instead.
+     */
+    private fun scheduleResultsScan(query: String) {
+        val token = resultsScanToken
+        for (delay in RESULTS_SCAN_DELAYS_MS) {
+            handler.postDelayed({ if (token == resultsScanToken) scanResults(query) }, delay)
+        }
+    }
+
+    private fun scanResults(query: String) {
+        if (SystemClock.uptimeMillis() < blockedUntilMs || matcher.isEmpty) return
+        val root = service.rootInActiveWindow ?: return
+        if (root.packageName?.toString() !in TOPIC_TYPING_PACKAGES) return
+        val texts = pageTexts(root)
+        val hit = ResultsCheck.find(matcher, texts, query)
+        Log.d(TAG, "Results scan: ${texts.size} texts, ${if (hit == null) "no topic" else "blocked"}")
+        hit ?: return
+        resultsScanToken++
+        block(hit.topic, hit.text, clearTypedText = false)
+    }
+
+    /** The window's text in reading order, leaving out what the user can edit. */
+    private fun pageTexts(root: AccessibilityNodeInfo): List<String> {
+        val texts = ArrayList<String>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.push(root)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < RESULTS_SCAN_LIMIT) {
+            val node = stack.pop()
+            visited++
+            if (!node.isEditable) {
+                val text = node.text?.toString() ?: node.contentDescription?.toString()
+                if (!text.isNullOrBlank()) texts.add(text)
+            }
+            for (i in node.childCount - 1 downTo 0) node.getChild(i)?.let { stack.push(it) }
+        }
+        return texts
     }
 
     /** Adds the time since the current site loaded. Observations arrive one at a time on one worker. */
@@ -190,7 +242,8 @@ class TopicBlocker {
         if (query == lastResultQuery) return
         lastResultQuery = query
         history.recordSearch(query)
-        checkSubmitted(query)
+        resultsScanToken++
+        if (!checkSubmitted(query)) scheduleResultsScan(query)
     }
 
     /** Runs the waiting last word check at once, because the user pressed search or send. */
@@ -201,11 +254,13 @@ class TopicBlocker {
         check.run()
     }
 
-    /** Text the user chose as a whole, like a tapped past search. Every word counts. */
-    private fun checkSubmitted(text: String) {
-        if (SystemClock.uptimeMillis() < blockedUntilMs) return
+    /** Text the user chose as a whole, like a tapped past search. Every word counts. Returns true when blocked. */
+    private fun checkSubmitted(text: String): Boolean {
+        if (SystemClock.uptimeMillis() < blockedUntilMs) return false
         reloadIfChanged()
-        matcher.matchText(text, includeLastWord = true)?.let { block(it, text, clearTypedText = false) }
+        val topic = matcher.matchText(text, includeLastWord = true) ?: return false
+        block(topic, text, clearTypedText = false)
+        return true
     }
 
     private fun cancelPending() {
@@ -250,6 +305,7 @@ class TopicBlocker {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             service.startActivity(intent)
+            LeaveGuard.start(packageName)
         } catch (e: Exception) {
             Log.w(TAG, "Could not open $packageName", e)
         }
@@ -342,5 +398,8 @@ class TopicBlocker {
         private const val FRESHNESS_CHECK_MS = 1000L
         private const val PRIVATE_SCAN_LIMIT = 300
         private const val RESULT_BOX_CHECK_MS = 300L
+        /** Results pages fill in over a few seconds, and Chrome exposes their text a bit later still. */
+        private val RESULTS_SCAN_DELAYS_MS = longArrayOf(1000L, 2000L, 3000L, 4000L, 5500L, 8000L, 12000L)
+        private const val RESULTS_SCAN_LIMIT = 2500
     }
 }

@@ -1874,6 +1874,11 @@
     <string name="topic_suggestion_add_domains">Add sites to %1$s</string>
     <string name="topic_suggestion_remove_terms">Remove words from %1$s</string>
     <string name="topic_suggestion_unknown_topic">a deleted topic</string>
+    <string name="leave_pause_title">Take a breath</string>
+    <string name="leave_pause_message">You came here to step away for a moment. Leaving is fine, but make it a choice.</string>
+    <string name="leave_pause_back">Back to %1$s</string>
+    <string name="leave_pause_leave">Leave</string>
+    <string name="leave_pause_leave_in">Leave in %1$d</string>
     <string name="topic_suggestion_add_to_news_group">Add sites to your news group</string>
     <string name="topic_suggestion_no_news_group">Choose a news group on the Topics screen first.</string>
     <string name="topics_news_group_button">News group: %1$s</string>

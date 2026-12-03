@@ -69,6 +69,14 @@ those habits and are **not already caught** by an existing topic. How the phone 
   "איראנים" is a term. An English plural "s" is stripped.
 - Quotes, geresh and gershayim are removed before matching ("נאסד\"ק" equals "נאסדק").
 - A domain blocks itself and its subdomains. "finance.yahoo.com" does not block "yahoo.com".
+- Typed text is matched loosely. Pieces of two letters or more are joined, so "sto ck" counts as
+  "stock" and "anthropicstock" as "anthropic stock". A typed word one typo away from a term word
+  of 7 letters or more counts as that word ("netanyhu", "קואלציה"). Do not suggest such variants.
+  Short words (under 7 letters) only match exactly, so DO suggest common misspellings of short
+  words the person types on purpose to get around a block ("stok", "nvdia").
+- Search results pages are also read: when the engine corrects the search ("Showing results for")
+  or at least 3 result titles name a topic, the page is blocked. A search that got through and
+  shows up in the digest was not caught by any of this.
 
 Good suggestions:
 
