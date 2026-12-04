@@ -39,6 +39,12 @@ class GroupChangesTest {
     }
 
     @Test
+    fun keepsSubdomainPatterns() {
+        val result = GroupChanges.changeWebsiteGroups(listOf(news), change("news").copy(add = listOf("*.Haaretz.co.il", "kan")))!!
+        assertEquals(listOf("ynet.co.il", "*.haaretz.co.il", "kan"), result[0].selectedKeywords)
+    }
+
+    @Test
     fun removesSites() {
         val result = GroupChanges.changeWebsiteGroups(listOf(news), change("news").copy(remove = listOf("YNET.co.il")))!!
         assertEquals(emptyList<String>(), result[0].selectedKeywords)

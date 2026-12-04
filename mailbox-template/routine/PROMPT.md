@@ -54,7 +54,11 @@ committing or emailing.
 
 - `websiteGroups` and `appGroups`: each has an `id`, a `name`, `isActive`, `windows`,
   `limitMinutes`, `items` (sites, or apps as "Label (package)") and maybe an `accessRequirement`
-  that must be met before the items open at all. A site also covers its subdomains.
+  that must be met before the items open at all.
+  - Website items are patterns: "*.ynet.co.il" is the site and all its subdomains, "ynet.co.il"
+    is the site itself, a bare word like "walla" matches every site whose name contains that word
+    (walla.co.il, news.walla.co.il), and "r:..." is a regular expression. A site is already in a
+    group when any of its items matches it.
   - `windows`: when the group applies, as "HH:MM-HH:MM", under "everyday" or a weekday name.
     Outside these times the items are open without limit. A window past midnight shows as two
     ("22:00-24:00" and "00:00-06:00").
@@ -71,9 +75,9 @@ committing or emailing.
 
 **Work out the intention behind the setup before suggesting anything.** Group names, the kind of
 items in a group, and its times tell you what it is for. For example, a group named "News + ynet"
-with news sites and 3 minutes per hour, plus a "Night block sites" group with the same news sites
-blocked from evening to morning, means: news is allowed in small doses by day and not at night.
-A new news site then belongs in BOTH groups. Write down the intentions you see in a sentence each
+with news sites and 3 minutes in one window from 11:00 to 21:30, plus a "Night block sites" group
+with the same sites blocked from 21:30 to 11:00, means: news gets 3 minutes a day, never at night
+or in the morning. A new news site then belongs in BOTH groups. Write down the intentions you see in a sentence each
 before deciding; they also go in the email.
 
 ## What to look for
@@ -118,8 +122,8 @@ Good suggestions:
 
 The person limits news through website groups: find them in `setup.websiteGroups` by their names
 and sites (news sites, a short allowance, night blocking). Look at `domains` and `siteSeconds` for
-news sites (general news, politics, world news, markets news, in any language) that are not in
-those groups and not blocked by a topic domain. Suggest a `change_group` that adds every such site
+news sites (general news, politics, world news, markets news, in any language) that no item of
+those groups matches and no topic domain blocks. Suggest a `change_group` that adds every such site
 that was opened at all, however briefly, to every news group at once: the goal is that all news
 sites follow the same rules, not to judge whether this day went over the allowance.
 
@@ -158,7 +162,7 @@ requirements cannot be suggested; put them in the email's recommendations instea
   {"kind": "remove_terms", "topicId": "seed_stocks", "terms": ["etf"],
    "reason": "Blocked a search about a different meaning.", "evidence": "1 wrong block"},
   {"kind": "change_group", "groupType": "website", "groupIds": ["<news group id>", "<night group id>"],
-   "groupNames": ["News + ynet.co.il", "Night block sites"], "add": ["haaretz.co.il"],
+   "groupNames": ["News + ynet.co.il", "Night block sites"], "add": ["*.haaretz.co.il"],
    "reason": "A news site outside your news limits.", "evidence": "25 minutes, 21:00 to 22:00"},
   {"kind": "change_group", "groupType": "app", "groupIds": ["<group id>"], "groupNames": ["Social"],
    "windows": {"everyday": ["21:00-07:00"]}, "limitMinutes": {"saturday": 0},
@@ -169,7 +173,9 @@ requirements cannot be suggested; put them in the email's recommendations instea
 `change_group` needs `groupType` ("website" or "app"), `groupIds` from `setup`, `groupNames` for
 display, and at least one of:
 
-- `add`, `remove`: sites, or app packages (the part in parentheses of an app item).
+- `add`, `remove`: website items, or app packages (the part in parentheses of an app item). Add
+  sites as "*.site.com" so subdomains are covered, like the person's own items. `remove` must
+  repeat an existing item exactly.
 - `windows`: replaces the times for the days given; other days stay. A window past midnight may
   be written as one ("21:00-07:00"). An empty list means no times that day.
 - `limitMinutes`: replaces the minutes per window for the days given; other days stay.

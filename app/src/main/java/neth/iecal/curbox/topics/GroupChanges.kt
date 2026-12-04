@@ -122,6 +122,14 @@ object GroupChanges {
         return (items.filterNot { key(it) in removed } + added).distinctBy(key)
     }
 
+    /**
+     * A website group entry as the website blocker reads it. Patterns like "*.ynet.co.il" (the
+     * site and its subdomains) and bare words like "walla" keep their meaning, so they are only
+     * cleaned, not turned into plain domains.
+     */
+    fun siteKey(item: String): String = item.trim().lowercase()
+        .removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+
     /** "Day One (com.dayoneapp.dayone)" and "com.dayoneapp.dayone" both give the package. */
     fun packageOf(item: String): String =
         PACKAGE_IN_LABEL.find(item)?.groupValues?.get(1) ?: item.trim()
@@ -133,7 +141,7 @@ object GroupChanges {
             if (group.id !in s.groupIds) return@map group
             val config = changeConfig(group.config ?: ScheduledUsageConfig(), s.windows, s.limitMinutes) ?: return null
             group.copy(
-                selectedKeywords = changeItems(group.selectedKeywords, s.add, s.remove) { TopicMatcher.normalizeHost(it) },
+                selectedKeywords = changeItems(group.selectedKeywords, s.add, s.remove, ::siteKey),
                 config = config
             )
         }
