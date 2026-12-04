@@ -5,6 +5,9 @@
     <!-- Needed for the periodic sync job, which waits for a network connection. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Syncs right after the daily review. Granted without asking on Android 13 and later. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <!-- Declared by Curbox with signature protection. Granted only when both apps share a key. -->
     <uses-permission android:name="neth.iecal.curbox.permission.TOPIC_EXCHANGE" />
 
@@ -32,6 +35,15 @@
             android:name=".RelayJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name=".RelaySchedule$Receiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

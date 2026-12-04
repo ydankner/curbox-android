@@ -7,7 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 
-/** Syncs every few hours while the phone has a network. Survives reboots. */
+/** Syncs every few hours while the phone has a network, and at the times [RelaySchedule] sets. Survives reboots. */
 class RelayJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
@@ -22,6 +22,8 @@ class RelayJobService : JobService() {
 
     companion object {
         private const val JOB_ID = 4711
+        /** The one time sync started by a [RelaySchedule] alarm. */
+        const val SCHEDULED_JOB_ID = 4712
         private const val INTERVAL_MS = 3 * 60 * 60 * 1000L
 
         fun schedule(context: Context) {
@@ -33,6 +35,7 @@ class RelayJobService : JobService() {
                     .setPersisted(true)
                     .build()
             )
+            RelaySchedule.scheduleNext(context)
         }
     }
 }

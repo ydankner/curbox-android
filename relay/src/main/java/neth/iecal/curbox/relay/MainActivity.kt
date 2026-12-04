@@ -43,7 +43,7 @@ class MainActivity : Activity() {
                 token.text.clear()
                 token.hint = "Token saved. Paste a new one to replace it."
                 RelayJobService.schedule(this@MainActivity)
-                status.text = "Saved. Syncs every few hours."
+                status.text = "Saved. Syncs every few hours and right after the daily review."
             }
         }
         val syncNow = Button(this).apply {
