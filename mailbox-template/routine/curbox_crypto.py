@@ -20,6 +20,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 
@@ -28,7 +29,24 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 OAEP = padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA256(), label=None)
-KINDS = {"new_topic", "add_terms", "add_domains", "remove_terms", "add_to_news_group"}
+KINDS = {"new_topic", "add_terms", "add_domains", "remove_terms", "add_to_news_group", "change_group"}
+WINDOW_KEYS = {"everyday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"}
+WINDOW = re.compile(r"^\d{1,2}:\d{2}-\d{1,2}:\d{2}$")
+
+
+def validate_change_group(s: dict) -> None:
+    if s.get("groupType") not in ("website", "app"):
+        raise ValueError("change_group needs groupType website or app")
+    if not s.get("groupIds"):
+        raise ValueError("change_group needs groupIds")
+    if not any(s.get(k) for k in ("add", "remove", "limitMinutes", "windows")):
+        raise ValueError("change_group needs add, remove, limitMinutes or windows")
+    for key, minutes in (s.get("limitMinutes") or {}).items():
+        if key not in WINDOW_KEYS or not isinstance(minutes, int) or minutes < 0:
+            raise ValueError(f"bad limitMinutes entry {key!r}: {minutes!r}")
+    for key, windows in (s.get("windows") or {}).items():
+        if key not in WINDOW_KEYS or not all(isinstance(w, str) and WINDOW.match(w) for w in windows):
+            raise ValueError(f"bad windows entry {key!r}: {windows!r}")
 
 
 def b64(data: bytes) -> str:
@@ -99,6 +117,8 @@ def validate(suggestions: list) -> list:
             topic = s.get("topic") or {}
             if not topic.get("name") or not (topic.get("terms") or topic.get("domains")):
                 raise ValueError("new_topic needs topic.name and terms or domains")
+        elif kind == "change_group":
+            validate_change_group(s)
         elif kind == "add_to_news_group":
             if not s.get("domains"):
                 raise ValueError("add_to_news_group needs domains")

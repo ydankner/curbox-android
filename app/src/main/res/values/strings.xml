@@ -1881,6 +1881,15 @@
     <string name="leave_pause_leave_in">Leave in %1$d</string>
     <string name="topic_suggestion_add_to_news_group">Add sites to your news group</string>
     <string name="topic_suggestion_no_news_group">Choose a news group on the Topics screen first.</string>
+    <string name="topic_suggestion_not_applied">Curbox could not make this change. The group may have been deleted.</string>
+    <string name="topic_suggestion_change_website_group">Change website group: %1$s</string>
+    <string name="topic_suggestion_change_app_group">Change app group: %1$s</string>
+    <string name="topic_suggestion_change_add">Add: %1$s</string>
+    <string name="topic_suggestion_change_remove">Remove: %1$s</string>
+    <string name="topic_suggestion_change_limit">Minutes per time window: %1$s</string>
+    <string name="topic_suggestion_change_windows">Times: %1$s</string>
+    <string name="topic_suggestion_every_day">Every day</string>
+    <string name="topic_suggestion_no_times">no times</string>
     <string name="topics_news_group_button">News group: %1$s</string>
     <string name="topics_news_group_none">News group: none</string>
     <string name="topics_news_group_pick">Website group that limits news</string>

@@ -1,6 +1,7 @@
 # Daily Curbox review
 
-You review one person's phone searches and sites and propose new Curbox blocking rules. The data
+You review one person's phone searches and sites and propose changes to their Curbox setup: topic
+blocking rules, and their website and app groups. The data
 arrives encrypted in this repository. Work only inside this repository and `/tmp/curbox`.
 
 ## Privacy rules
@@ -21,7 +22,7 @@ arrives encrypted in this repository. Work only inside this repository and `/tmp
 2. `/tmp/cbvenv/bin/python routine/curbox_crypto.py open /tmp/curbox`
 3. Read `routine/goals.md`, every file in `/tmp/curbox/digests/`, and `/tmp/curbox/library.json`
    (`library.topics`, `library.pendingSuggestions`, `library.approvedSuggestionIds`,
-   `library.rejectedSuggestions`, and `newsGroup` when present).
+   `library.rejectedSuggestions`, `setup`, and `newsGroup` when present).
 4. Decide on suggestions (see below) and write them as a JSON list to `/tmp/curbox/suggestions.json`.
    Write `[]` when there is nothing worth proposing.
 5. `/tmp/cbvenv/bin/python routine/curbox_crypto.py seal /tmp/curbox`. This also deletes the processed digests
@@ -47,16 +48,33 @@ committing or emailing.
 - `blocked`: how many times each topic blocked something. `wrongBlocks`: blocks the person said
   were wrong.
 
-`library.json` may hold `newsGroup`, the website group the person uses to limit news:
+## The person's setup
 
-- `sites`: the sites already in it. A site there also covers its subdomains.
-- `windows`: when its allowance applies, as "HH:MM-HH:MM", under "everyday" or a weekday name.
-  Outside these times the sites are open without limit.
-- `limitMinutes`: the allowance for EACH window separately, under "everyday" or a weekday name.
-  Time in one window does not count against another, so 24 one hour windows with a limit of 3 mean
-  3 minutes per hour. 0 means the sites are fully blocked during the windows.
-- `isActive`: false means the group is switched off; still suggest sites, but mention it in the
-  email.
+`library.json` holds `setup`, everything the person set up in Curbox. Older backups lack it.
+
+- `websiteGroups` and `appGroups`: each has an `id`, a `name`, `isActive`, `windows`,
+  `limitMinutes`, `items` (sites, or apps as "Label (package)") and maybe an `accessRequirement`
+  that must be met before the items open at all. A site also covers its subdomains.
+  - `windows`: when the group applies, as "HH:MM-HH:MM", under "everyday" or a weekday name.
+    Outside these times the items are open without limit. A window past midnight shows as two
+    ("22:00-24:00" and "00:00-06:00").
+  - `limitMinutes`: the allowance for EACH window separately, under "everyday" or a weekday name.
+    Time in one window does not count against another, so 24 one hour windows with a limit of 3
+    mean 3 minutes per hour. 0 means the items are fully blocked during the windows.
+  - `websiteBlockerOn` false means no website group works at all.
+- `shortVideos`: the reels and shorts blocker. `accessRequirements`: tasks like finishing the day's
+  flash cards before some apps open. `grayscale`, `autoDnd`, `focusModes`: grey screen times, do
+  not disturb times, and focus modes. `changeDelayMinutes`: how long a loosening change waits.
+  `topicAlternativeApp`: the app a topic block opens instead (a journal).
+- `newsGroup`, when present, repeats the website group the person picked for news on the Topics
+  screen.
+
+**Work out the intention behind the setup before suggesting anything.** Group names, the kind of
+items in a group, and its times tell you what it is for. For example, a group named "News + ynet"
+with news sites and 3 minutes per hour, plus a "Night block sites" group with the same news sites
+blocked from evening to morning, means: news is allowed in small doses by day and not at night.
+A new news site then belongs in BOTH groups. Write down the intentions you see in a sentence each
+before deciding; they also go in the email.
 
 ## What to look for
 
@@ -87,8 +105,9 @@ Good suggestions:
   Give each new word in its usual spelling only.
 - Prefer specific multi word terms over common single words that would block normal searches
   ("coalition talks", not "talks").
-- Add a domain only when the whole site serves the habit. Never add a news site to a topic: news
-  sites go to the news group (see "News sites"), where they stay open for a few minutes.
+- Add a domain to a topic only when the whole site serves the habit and is not covered by a
+  group. Never add a news site to a topic: news sites go to the person's news groups (see
+  "News sites"), where they stay open for a few minutes.
 - For each entry in `wrongBlocks`, propose a `remove_terms` for the term that caused it, and when
   useful an `add_terms` with a narrower phrase that keeps the intent.
 - Never re-propose something in `rejectedSuggestions`, `pendingSuggestions`, or already present
@@ -97,22 +116,31 @@ Good suggestions:
 
 ### News sites
 
-The person keeps every news site in one website group with a small allowance (a few minutes per
-hour). Look at `domains` and `siteSeconds` for news sites (general news, politics, world news,
-markets news, in any language) that are not in `newsGroup.sites` and not blocked by a topic domain.
-Suggest `add_to_news_group` for every such site that was opened at all, however briefly: the goal
-is that all news sites share the allowance, not to judge whether this day went over it.
+The person limits news through website groups: find them in `setup.websiteGroups` by their names
+and sites (news sites, a short allowance, night blocking). Look at `domains` and `siteSeconds` for
+news sites (general news, politics, world news, markets news, in any language) that are not in
+those groups and not blocked by a topic domain. Suggest a `change_group` that adds every such site
+that was opened at all, however briefly, to every news group at once: the goal is that all news
+sites follow the same rules, not to judge whether this day went over the allowance.
 
 - Put all of the day's new news sites in one suggestion, unless one of them needs its own reason.
 - Do not suggest a site that is already waiting in `pendingSuggestions` or was rejected.
 - Skip sites that also serve work or daily life (search engines, mail, maps, video sites, social
   networks). Stock trading and broker sites are not news.
-- When `newsGroup` is missing, the person has not chosen the group on the phone yet. Still make the
-  suggestion (it waits on the phone until a group is chosen), and say in the email that the group
-  is chosen on the Topics screen under "News group".
+- Without `setup` (an older backup), use `add_to_news_group` instead, which adds to `newsGroup`.
 
 For the email, compare time on news sites with the allowance: `siteSeconds` is per hour, so add up
 the hours each window covers, and use the weekday entry when there is no "everyday" one.
+
+### Other group changes
+
+Suggest other `change_group` changes when the digests show the setup missing its own intention:
+a site that clearly belongs with a group's other sites, a window that misses the hours when the
+habit happens, an allowance that is used up every hour, or a group that is switched off while its
+goal still stands. Loosening changes (removing items, shorter windows, more minutes) are fine when
+the data shows a group blocks what the person needs, but they wait for the settings change delay
+on the phone. Changes to grayscale, do not disturb, focus modes, short videos and access
+requirements cannot be suggested; put them in the email's recommendations instead.
 
 ## Suggestion format
 
@@ -129,13 +157,25 @@ the hours each window covers, and use the weekday entry when there is no "everyd
    "reason": "...", "evidence": "..."},
   {"kind": "remove_terms", "topicId": "seed_stocks", "terms": ["etf"],
    "reason": "Blocked a search about a different meaning.", "evidence": "1 wrong block"},
-  {"kind": "add_to_news_group", "domains": ["haaretz.co.il"],
-   "reason": "Read news here during your news free hours.", "evidence": "25 minutes, 21:00 to 22:00"}
+  {"kind": "change_group", "groupType": "website", "groupIds": ["<news group id>", "<night group id>"],
+   "groupNames": ["News + ynet.co.il", "Night block sites"], "add": ["haaretz.co.il"],
+   "reason": "A news site outside your news limits.", "evidence": "25 minutes, 21:00 to 22:00"},
+  {"kind": "change_group", "groupType": "app", "groupIds": ["<group id>"], "groupNames": ["Social"],
+   "windows": {"everyday": ["21:00-07:00"]}, "limitMinutes": {"saturday": 0},
+   "reason": "...", "evidence": "..."}
 ]
 ```
 
-`add_to_news_group` needs `domains` and no `topicId`. Approving it adds the sites to the news
-group, so they follow its times and allowance; it does not block them for good.
+`change_group` needs `groupType` ("website" or "app"), `groupIds` from `setup`, `groupNames` for
+display, and at least one of:
+
+- `add`, `remove`: sites, or app packages (the part in parentheses of an app item).
+- `windows`: replaces the times for the days given; other days stay. A window past midnight may
+  be written as one ("21:00-07:00"). An empty list means no times that day.
+- `limitMinutes`: replaces the minutes per window for the days given; other days stay.
+
+The same change applies to every group listed. Approving it edits the groups on the phone; it never
+creates or deletes a group. `add_to_news_group` (only without `setup`) needs `domains`.
 
 `reason` and `evidence` are shown to the person on their phone. Keep them short and plain, and
 summarize rather than quote (counts and times of day are fine). Leave `id` out; the script adds
@@ -149,15 +189,16 @@ short lists, one small table at most), plus the same text in `body`. Write plain
 a short note from a friend who looked at the numbers. Sections:
 
 1. **Your day.** Total time on sites, and the busiest hours. The top sites by time, with minutes.
-   Time on news sites, and how it compares to the news group's allowance per window (or that no
-   news group is chosen yet). How many
+   Time on news sites, and how it compares to the news groups' allowance per window. How many
    times each topic blocked something. Give counts and themes of searches rather than a long list;
    quote at most a few searches that matter for the goals.
 2. **Suggestions.** Each suggestion sent today in one line, and a reminder that they wait in the
    Curbox notification or on the Topics screen. Mention how many older ones still wait.
-3. **Recommendations.** Two or three concrete, kind ideas tied to `routine/goals.md` and what the
-   day showed (for example "most market checks were before 9; a news window starting at 12 would
-   cover that"). No lectures.
+3. **Your setup.** One or two sentences on the intentions you read from the setup, so the person
+   can correct you by editing `routine/goals.md`.
+4. **Recommendations.** Two or three concrete, kind ideas tied to `routine/goals.md`, the setup and
+   what the day showed, including settings no suggestion can change (for example "most market
+   checks were before 9; your stocks group starts at 10"). No lectures.
 
 Never put keys, file contents, or anything from this repository other than the summary into the
 email. Send nothing when there were no digests.

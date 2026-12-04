@@ -90,7 +90,7 @@ class TopicSuggestionsFragment : Fragment() {
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val suggestion = library.pendingSuggestions[position]
             holder.binding.tvSuggestionTitle.text = TopicSuggestions.title(requireContext(), library.topics, suggestion)
-            holder.binding.tvSuggestionItems.text = TopicSuggestions.items(suggestion)
+            holder.binding.tvSuggestionItems.text = TopicSuggestions.items(requireContext(), suggestion)
             holder.binding.tvSuggestionReason.text = suggestion.reason
             holder.binding.tvSuggestionReason.isVisible = suggestion.reason.isNotBlank()
             holder.binding.tvSuggestionEvidence.text = getString(R.string.topic_suggestion_evidence, suggestion.evidence)

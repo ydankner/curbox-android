@@ -11,7 +11,7 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import neth.iecal.curbox.R
 import neth.iecal.curbox.data.models.ScheduledUsageConfig
-import neth.iecal.curbox.data.models.TimeInterval
+import neth.iecal.curbox.topics.GroupChanges
 import neth.iecal.curbox.topics.SearchHistory
 import neth.iecal.curbox.topics.SuggestionActionReceiver
 import neth.iecal.curbox.topics.Topic
@@ -50,6 +50,8 @@ class ExchangeHub(context: Context) {
         val library: TopicLibrary = TopicLibrary(),
         /** The website group chosen for news, for the review only. A restore ignores it. */
         val newsGroup: NewsGroupSummary? = null,
+        /** The phone's blocking setup, so the review can suggest changes to it. A restore ignores it. */
+        val setup: SetupSummary? = null,
     )
 
     /**
@@ -106,10 +108,12 @@ class ExchangeHub(context: Context) {
         store.ensureSaved()
         val library = store.read()
         val newsGroup = newsGroupSummary(library.newsGroupId)
-        val libraryPlain = gson.toJson(library) + gson.toJson(newsGroup)
+        val setup = SetupSummary.build(appContext, DataStoreManager(appContext).settings.first())
+            .copy(topicAlternativeApp = library.alternativeAppPackage)
+        val libraryPlain = gson.toJson(library) + gson.toJson(newsGroup) + gson.toJson(setup)
         addIfChanged(files, PATH_LIBRARY_BACKUP, libraryPlain) {
             ExchangeCrypto.seal(
-                gson.toJson(LibraryBackup(System.currentTimeMillis(), library, newsGroup)).toByteArray(),
+                gson.toJson(LibraryBackup(System.currentTimeMillis(), library, newsGroup, setup)).toByteArray(),
                 PURPOSE_LIBRARY,
                 recipients
             )
@@ -200,25 +204,14 @@ class ExchangeHub(context: Context) {
         val group = DataStoreManager(appContext).settings.first().keywordBlockerConfig.keywordGroups
             .find { it.id == groupId } ?: return null
         val config = group.config ?: ScheduledUsageConfig()
-        val schedule = config.schedule
-        val windows = if (schedule.isEveryday) {
-            mapOf(EVERYDAY to schedule.everydayIntervals.map(::formatInterval))
-        } else {
-            WEEKDAYS.indices.associate { day ->
-                WEEKDAYS[day] to schedule.dailyIntervals[day].orEmpty().map(::formatInterval)
-            }
-        }
-        val usage = config.usage
-        val limits = if (usage.isDailyUniform) {
-            mapOf(EVERYDAY to usage.uniformLimit)
-        } else {
-            WEEKDAYS.indices.associate { day -> WEEKDAYS[day] to usage.dailyLimits.getOrElse(day) { 0L } }
-        }
-        return NewsGroupSummary(group.name, group.isActive, windows, limits, group.selectedKeywords)
+        return NewsGroupSummary(
+            group.name,
+            group.isActive,
+            GroupChanges.formatWindows(config.schedule),
+            GroupChanges.formatLimits(config.usage),
+            group.selectedKeywords
+        )
     }
-
-    private fun formatInterval(i: TimeInterval) =
-        "%02d:%02d-%02d:%02d".format(i.startHour, i.startMinute, i.endHour, i.endMinute)
 
     private fun addIfChanged(files: MutableList<OutFile>, path: String, plain: String, seal: () -> String) {
         val hash = sha256(plain)
@@ -235,6 +228,13 @@ class ExchangeHub(context: Context) {
         domains = s.domains ?: emptyList(),
         reason = s.reason ?: "",
         evidence = s.evidence ?: "",
+        groupType = s.groupType ?: "",
+        groupIds = s.groupIds ?: emptyList(),
+        groupNames = s.groupNames ?: emptyList(),
+        add = s.add ?: emptyList(),
+        remove = s.remove ?: emptyList(),
+        limitMinutes = s.limitMinutes ?: emptyMap(),
+        windows = s.windows ?: emptyMap(),
         topic = s.topic?.let { t ->
             t.copy(
                 id = t.id ?: "",
@@ -267,7 +267,7 @@ class ExchangeHub(context: Context) {
             )
             for (suggestion in fresh) {
                 val id = TopicSuggestions.notificationId(suggestion.id)
-                val items = TopicSuggestions.items(suggestion)
+                val items = TopicSuggestions.items(appContext, suggestion)
                 val details = listOf(items, suggestion.reason).filter { it.isNotBlank() }.joinToString("\n")
                 val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
                     .setSmallIcon(R.drawable.icon)
@@ -311,8 +311,5 @@ class ExchangeHub(context: Context) {
         const val PURPOSE_SETTINGS = "backup:settings"
         const val PURPOSE_SUGGESTIONS = "suggestions"
         private const val CHANNEL_ID = "topic_suggestions"
-        private const val EVERYDAY = "everyday"
-        /** Index 0 is Sunday, like the website blocker's own settings. */
-        private val WEEKDAYS = listOf("sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday")
     }
 }

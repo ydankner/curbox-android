@@ -41,6 +41,19 @@ data class TopicSuggestion(
     val reason: String = "",
     /** What it saw, for example "searched 'ta35 today' 3 times around 7 to 8". */
     val evidence: String = "",
+    /** For [KIND_CHANGE_GROUP]: [GROUP_WEBSITE] or [GROUP_APP]. */
+    val groupType: String = "",
+    /** For [KIND_CHANGE_GROUP]: the groups to change. One change can apply to several groups. */
+    val groupIds: List<String> = emptyList(),
+    /** For [KIND_CHANGE_GROUP]: the group names when it was suggested, for display only. */
+    val groupNames: List<String> = emptyList(),
+    /** For [KIND_CHANGE_GROUP]: sites, or app packages, to add to and remove from the groups. */
+    val add: List<String> = emptyList(),
+    val remove: List<String> = emptyList(),
+    /** For [KIND_CHANGE_GROUP]: new minutes per window, by "everyday" or weekday name. */
+    val limitMinutes: Map<String, Long> = emptyMap(),
+    /** For [KIND_CHANGE_GROUP]: new windows as "HH:MM-HH:MM", by "everyday" or weekday name. */
+    val windows: Map<String, List<String>> = emptyMap(),
 ) {
     companion object {
         const val KIND_NEW_TOPIC = "new_topic"
@@ -50,6 +63,13 @@ data class TopicSuggestion(
         const val KIND_REMOVE_TERMS = "remove_terms"
         /** Adds news sites to the website group chosen as [TopicLibrary.newsGroupId]. */
         const val KIND_ADD_TO_NEWS_GROUP = "add_to_news_group"
+        /**
+         * Changes website or app groups: their sites or apps, times and allowances. Loosening
+         * changes wait for the settings change delay like edits made by hand.
+         */
+        const val KIND_CHANGE_GROUP = "change_group"
+        const val GROUP_WEBSITE = "website"
+        const val GROUP_APP = "app"
     }
 }
 
