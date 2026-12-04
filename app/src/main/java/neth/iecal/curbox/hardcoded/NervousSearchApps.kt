@@ -8,6 +8,12 @@ val TOPIC_TYPING_PACKAGES: Set<String> = URL_BAR_ID_LIST.keys + setOf(
     "com.anthropic.claude",
 )
 
+/** Chat assistant apps whose answers are read after each message, like a results page. */
+val CHAT_APP_PACKAGES: Set<String> = setOf("com.anthropic.claude")
+
+/** The same assistants in a browser, by main domain. */
+val CHAT_SITE_DOMAINS: Set<String> = setOf("claude.ai")
+
 /**
  * Words found in the view ids or descriptions of a browser's private mode toolbar. When any of
  * them shows up, nothing from that page is recorded.

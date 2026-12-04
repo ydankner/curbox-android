@@ -76,6 +76,45 @@ object ResultsCheck {
         return null
     }
 
+    /**
+     * The topic a chat assistant's answer is about, or null. An answer spells the topic out even
+     * when the question was misspelled. [texts] is the chat screen's text; sentences in [ignore]
+     * were on screen before the message was sent, so an old answer does not block a new question.
+     * A topic counts when at least [minSentences] separate sentences name it.
+     */
+    fun findInChat(matcher: TopicMatcher, texts: List<String>, ignore: Set<String>, minSentences: Int = 2): Hit? {
+        val counts = HashMap<String, Int>()
+        val firstText = HashMap<String, String>()
+        for ((key, sentence) in sentences(texts)) {
+            if (key in ignore) continue
+            val topic = matcher.matchText(sentence, includeLastWord = true, loose = false) ?: continue
+            val count = (counts[topic.id] ?: 0) + 1
+            counts[topic.id] = count
+            firstText.putIfAbsent(topic.id, sentence)
+            if (count >= minSentences) return Hit(topic, firstText.getValue(topic.id))
+        }
+        return null
+    }
+
+    /** The lower case keys of every sentence in [texts], to pass to [findInChat] as `ignore`. */
+    fun chatSentenceKeys(texts: List<String>): Set<String> = sentences(texts).keys
+
+    /** Distinct sentences by lower case key. Apps put a whole answer in one text or a paragraph per text. */
+    private fun sentences(texts: List<String>): Map<String, String> {
+        val result = LinkedHashMap<String, String>()
+        for (text in texts) {
+            for (line in text.split('\n')) {
+                for (part in line.split(SENTENCE_END)) {
+                    val sentence = part.trim()
+                    if (sentence.length >= 3) result.putIfAbsent(sentence.lowercase(), sentence)
+                }
+            }
+        }
+        return result
+    }
+
+    private val SENTENCE_END = Regex("(?<=[.!?])\\s+")
+
     private fun cutAtEnd(text: String): String {
         val lower = text.lowercase()
         val end = CORRECTION_ENDS.map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull() ?: return text

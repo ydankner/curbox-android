@@ -14,6 +14,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.core.app.NotificationCompat
 import neth.iecal.curbox.R
+import neth.iecal.curbox.hardcoded.CHAT_APP_PACKAGES
+import neth.iecal.curbox.hardcoded.CHAT_SITE_DOMAINS
 import neth.iecal.curbox.hardcoded.PRIVATE_MODE_MARKERS
 import neth.iecal.curbox.hardcoded.SEARCH_RESULT_BOX_IDS
 import neth.iecal.curbox.hardcoded.TOPIC_TYPING_PACKAGES
@@ -78,8 +80,12 @@ class TopicBlocker {
                 val text = event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
                     ?: event.source?.text?.toString().orEmpty()
                 // A box that empties itself was just sent, like a Claude message.
-                if (text.isBlank()) handler.post { checkPendingNow(packageName) }
-                else handler.post { onTyped(packageName, text) }
+                if (text.isBlank()) {
+                    handler.post { checkPendingNow(packageName) }
+                    if (isChat(packageName)) handler.post { scheduleChatScan(packageName) }
+                } else {
+                    handler.post { onTyped(packageName, text) }
+                }
             }
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
                 // A tap on a past search, a suggestion, a link, or a search or send button.
@@ -104,10 +110,17 @@ class TopicBlocker {
     private var visitStartMs = 0L
     // Bumped by every page change, so a results scan for an old page never runs. Topic thread only.
     private var resultsScanToken = 0
+    // The main domain of the page in front, private tabs included. Only used to spot a chat site.
+    @Volatile private var currentDomain: String? = null
+    // Bumped by every sent chat message, so scans for an older message stop. Topic thread only.
+    private var chatScanToken = 0
+    // Sentences on the chat screen when the message was sent. Topic thread only.
+    private var chatBaseline: Set<String> = emptySet()
 
     /** Runs on the website observation worker, so reading the window here is allowed. */
     fun onWebsiteObserved(observation: WebsiteObservation?) {
         if (observation == null) {
+            currentDomain = null
             finishVisit()
             return
         }
@@ -117,6 +130,7 @@ class TopicBlocker {
             return
         }
         val query = WebText.searchQuery(observation.urlIdentifier)
+        currentDomain = WebText.mainDomain(observation.domain)
         finishVisit()
         if (!isPrivateWindow()) {
             val domain = WebText.mainDomain(observation.domain)
@@ -161,6 +175,39 @@ class TopicBlocker {
         Log.d(TAG, "Results scan: ${texts.size} texts, ${if (hit == null) "no topic" else "blocked"}")
         hit ?: return
         resultsScanToken++
+        block(hit.topic, hit.text, clearTypedText = false)
+    }
+
+    private fun isChat(packageName: String) =
+        packageName in CHAT_APP_PACKAGES || currentDomain in CHAT_SITE_DOMAINS
+
+    /**
+     * Reads a chat assistant's answer while it streams in, after the user sent a message. The
+     * answer spells the topic out even when the question was split or misspelled. What was on
+     * screen before sending is left out, so an old answer in the same chat does not count.
+     */
+    private fun scheduleChatScan(packageName: String) {
+        if (matcher.isEmpty) return
+        val token = ++chatScanToken
+        chatBaseline = service.rootInActiveWindow
+            ?.takeIf { it.packageName?.toString() == packageName }
+            ?.let { ResultsCheck.chatSentenceKeys(pageTexts(it)) }
+            .orEmpty()
+        for (delay in CHAT_SCAN_DELAYS_MS) {
+            handler.postDelayed({ if (token == chatScanToken) scanChat(packageName) }, delay)
+        }
+    }
+
+    private fun scanChat(packageName: String) {
+        if (SystemClock.uptimeMillis() < blockedUntilMs) return
+        val root = service.rootInActiveWindow ?: return
+        // The user left the chat, so nothing more to read for this message.
+        if (root.packageName?.toString() != packageName || !isChat(packageName)) return
+        val texts = pageTexts(root)
+        val hit = ResultsCheck.findInChat(matcher, texts, chatBaseline)
+        Log.d(TAG, "Chat scan: ${texts.size} texts, ${if (hit == null) "no topic" else "blocked"}")
+        hit ?: return
+        chatScanToken++
         block(hit.topic, hit.text, clearTypedText = false)
     }
 
@@ -401,5 +448,7 @@ class TopicBlocker {
         /** Results pages fill in over a few seconds, and Chrome exposes their text a bit later still. */
         private val RESULTS_SCAN_DELAYS_MS = longArrayOf(1000L, 2000L, 3000L, 4000L, 5500L, 8000L, 12000L)
         private const val RESULTS_SCAN_LIMIT = 2500
+        /** Answers stream in over many seconds; long ones keep naming their topic as they go. */
+        private val CHAT_SCAN_DELAYS_MS = longArrayOf(2000L, 4000L, 7000L, 11000L, 16000L, 23000L, 32000L, 45000L)
     }
 }

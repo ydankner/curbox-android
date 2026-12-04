@@ -71,20 +71,24 @@ those habits and are **not already caught** by an existing topic. How the phone 
 - A domain blocks itself and its subdomains. "finance.yahoo.com" does not block "yahoo.com".
 - Typed text is matched loosely. Pieces of two letters or more are joined, so "sto ck" counts as
   "stock" and "anthropicstock" as "anthropic stock". A typed word one typo away from a term word
-  of 7 letters or more counts as that word ("netanyhu", "קואלציה"). Do not suggest such variants.
-  Short words (under 7 letters) only match exactly, so DO suggest common misspellings of short
-  words the person types on purpose to get around a block ("stok", "nvdia").
+  of 7 letters or more counts as that word ("netanyhu", "קואלציה").
 - Search results pages are also read: when the engine corrects the search ("Showing results for")
-  or at least 3 result titles name a topic, the page is blocked. A search that got through and
-  shows up in the digest was not caught by any of this.
+  or at least 3 result titles name a topic, the page is blocked.
+- Answers in the Claude app and on claude.ai are read the same way: when an answer names a topic
+  in 2 sentences or more, it is blocked.
+- So a misspelled, split or abbreviated search ("stok", "nvdia", "s tock") is caught from the
+  engine's correction or the answer. **Never suggest misspellings, split forms, abbreviations or
+  other spellings of words a topic already has.** A misspelled search in the digest only means the
+  person typed it; the page after it was checked.
 
 Good suggestions:
 
-- Cover new names, places, people, tickers and slang tied to a goal, in both Hebrew and English,
-  with common spellings and transliterations.
+- Cover new names, places, people, tickers and slang tied to a goal, in both Hebrew and English.
+  Give each new word in its usual spelling only.
 - Prefer specific multi word terms over common single words that would block normal searches
   ("coalition talks", not "talks").
-- Add a domain only when the whole site serves the habit.
+- Add a domain only when the whole site serves the habit. Never add a news site to a topic: news
+  sites go to the news group (see "News sites"), where they stay open for a few minutes.
 - For each entry in `wrongBlocks`, propose a `remove_terms` for the term that caused it, and when
   useful an `add_terms` with a narrower phrase that keeps the intent.
 - Never re-propose something in `rejectedSuggestions`, `pendingSuggestions`, or already present
@@ -93,17 +97,22 @@ Good suggestions:
 
 ### News sites
 
-Only when `newsGroup` is present. Look at `siteSeconds` for news sites (general news, politics,
-markets news) that are not in `newsGroup.sites` and not already blocked by a topic domain. Suggest
-`add_to_news_group` for such a site when either is true on a day:
+The person keeps every news site in one website group with a small allowance (a few minutes per
+hour). Look at `domains` and `siteSeconds` for news sites (general news, politics, world news,
+markets news, in any language) that are not in `newsGroup.sites` and not blocked by a topic domain.
+Suggest `add_to_news_group` for every such site that was opened at all, however briefly: the goal
+is that all news sites share the allowance, not to judge whether this day went over it.
 
-- Time on it fell inside a window whose limit is 0.
-- Inside one window, total time on news sites (sites in the group plus this one) went past
-  `limitMinutes`. `siteSeconds` is per hour, so add up the hours that the window covers.
+- Put all of the day's new news sites in one suggestion, unless one of them needs its own reason.
+- Do not suggest a site that is already waiting in `pendingSuggestions` or was rejected.
+- Skip sites that also serve work or daily life (search engines, mail, maps, video sites, social
+  networks). Stock trading and broker sites are not news.
+- When `newsGroup` is missing, the person has not chosen the group on the phone yet. Still make the
+  suggestion (it waits on the phone until a group is chosen), and say in the email that the group
+  is chosen on the Topics screen under "News group".
 
-Put the day's weekday in mind: use the weekday entry when there is no "everyday" one. Group several
-sites into one suggestion when they share a reason. Skip a site with under 2 minutes in total, and
-skip sites that also serve work or daily life (search engines, mail, maps, video sites).
+For the email, compare time on news sites with the allowance: `siteSeconds` is per hour, so add up
+the hours each window covers, and use the weekday entry when there is no "everyday" one.
 
 ## Suggestion format
 
@@ -140,7 +149,8 @@ short lists, one small table at most), plus the same text in `body`. Write plain
 a short note from a friend who looked at the numbers. Sections:
 
 1. **Your day.** Total time on sites, and the busiest hours. The top sites by time, with minutes.
-   Time on news sites, and how it compares to the news group's allowance per window. How many
+   Time on news sites, and how it compares to the news group's allowance per window (or that no
+   news group is chosen yet). How many
    times each topic blocked something. Give counts and themes of searches rather than a long list;
    quote at most a few searches that matter for the goals.
 2. **Suggestions.** Each suggestion sent today in one line, and a reminder that they wait in the

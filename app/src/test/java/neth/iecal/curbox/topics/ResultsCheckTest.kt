@@ -65,4 +65,35 @@ class ResultsCheckTest {
         val snippet = "Iran ".repeat(60)
         assertNull(ResultsCheck.find(matcher, listOf(snippet, snippet + "a", snippet + "b"), "x"))
     }
+
+    @Test
+    fun chatAnswerInOneTextBlocks() {
+        val texts = listOf(
+            "antrhopic stok",
+            "Anthropic is a private company, so it has no public stock. You cannot buy it on the Nasdaq.\n" +
+                "Some funds hold a small share.",
+        )
+        assertEquals("stocks", ResultsCheck.findInChat(matcher, texts, emptySet())?.topic?.id)
+    }
+
+    @Test
+    fun chatAnswerAsParagraphsBlocks() {
+        val texts = listOf("Iran news today?", "Here is a summary.", "Talks with Iran resumed.", "Iran said it will reply.")
+        assertEquals("iran", ResultsCheck.findInChat(matcher, texts, emptySet())?.topic?.id)
+    }
+
+    @Test
+    fun oneMentionInAnAnswerDoesNotBlock() {
+        val texts = listOf("Fix my build", "The Gradle task failed. Restore the stock config and run it again.")
+        assertNull(ResultsCheck.findInChat(matcher, texts, emptySet()))
+    }
+
+    @Test
+    fun oldAnswersInTheSameChatAreIgnored() {
+        val before = listOf("Earlier answer about the stock market. The Nasdaq fell.")
+        val after = before + listOf("Thanks, now help me with my essay.", "Sure, here is an outline.")
+        val ignore = ResultsCheck.chatSentenceKeys(before)
+        assertNull(ResultsCheck.findInChat(matcher, after, ignore))
+        assertEquals("stocks", ResultsCheck.findInChat(matcher, after, emptySet())?.topic?.id)
+    }
 }
